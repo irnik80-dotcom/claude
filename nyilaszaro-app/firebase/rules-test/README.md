@@ -1,10 +1,10 @@
 # Szabálytesztek
 
-26 teszt a `firestore.rules` fájlhoz (ki mit láthat és írhat).
+26 teszt a `firestore.rules` fájlhoz (ki mit láthat és írhat). Node 18+ és Java 11+ kell hozzá.
 
-Futtatás (Node 18+, Java 11+ kell hozzá):
+Futtatás a `firebase` mappából:
 
-    npm i firebase-tools@13 @firebase/rules-unit-testing firebase
-    npx firebase emulators:exec --only firestore --project demo-nyilaszaro "node rules.test.mjs"
+    npm install
+    npm run test:rules
 
-A `firebase.json`-ben a szabályfájlra mutasson: `{"firestore":{"rules":"../firestore.rules"}}`.
+Az utolsó sor: „26 sikeres, 0 sikertelen". A „PERMISSION_DENIED" kiírások a tiltások, amiknek így kell lenniük.
