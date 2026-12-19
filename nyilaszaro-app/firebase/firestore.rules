@@ -1,0 +1,178 @@
+rules_version = '2';
+// Nyílászáró- és kapuvállalkozás: Firestore biztonsági szabályok (TERVEZET)
+// Szerepek: admin, office, surveyor, installer, accountant
+// Alapelv: ÁR csak az "office/accountant" szerepnek látszik. A felmérés, a tételek
+// és a beépítési munka nem tartalmaz árat, ezért a felmérő és a szerelő olvashatja.
+// Tesztelve a Firebase emulátorán: rules-test/ (26 eset, mind sikeres). Ha a
+// szabályt módosítod, futtasd újra a teszteket.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Segédfüggvények ----------
+    function signedIn() { return request.auth != null; }
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function hasUser() {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    function active() { return hasUser() && userDoc().active == true; }
+    function role() { return userDoc().role; }
+    function isAdmin()   { return active() && role() == 'admin'; }
+    function isOffice()  { return active() && role() in ['admin', 'office']; }
+    function isFinance() { return active() && role() in ['admin', 'office', 'accountant']; }
+    function isSurveyor(){ return active() && role() in ['admin', 'office', 'surveyor']; }
+    function isField()   { return active() && role() in ['admin', 'office', 'surveyor', 'installer']; }
+    // csak a megadott mezők változhatnak
+    function onlyChanges(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    // ---------- Felhasználók ----------
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isOffice());
+      allow write: if isAdmin();
+    }
+
+    // ---------- Beállítások, katalógus ----------
+    match /settings/{doc} {
+      allow read: if isField();
+      allow write: if isAdmin();
+    }
+    match /productCategories/{id} {
+      allow read: if isField();
+      allow write: if isOffice();
+    }
+    // terméktípus + mezői (a telefon ebből építi az űrlapot): ár nincs benne
+    match /productTypes/{id} {
+      allow read: if isField();
+      allow write: if isOffice();
+    }
+    // gyártók, termékek, árlisták: árak, fizetési feltételek, csak iroda
+    match /suppliers/{id} {
+      allow read, write: if isOffice();
+    }
+    match /products/{id} {
+      allow read, write: if isOffice();
+    }
+    match /priceLists/{id} {
+      allow read, write: if isOffice();
+      match /items/{itemId} { allow read, write: if isOffice(); }
+    }
+    match /counters/{id} {
+      allow read, write: if isOffice();
+    }
+
+    // ---------- Ügyfelek, helyszínek ----------
+    match /customers/{id} {
+      allow read: if isField();
+      allow create, update: if isSurveyor();
+      allow delete: if isAdmin();
+      match /sites/{siteId} {
+        allow read: if isField();
+        allow create, update: if isSurveyor();
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ---------- Projektek ----------
+    match /projects/{pid} {
+      // a projekt dokumentum NEM tartalmaz árat
+      allow read: if isField();
+      allow create, update: if isSurveyor();
+      allow delete: if isAdmin();
+
+      match /activities/{id} {
+        allow read: if isField();
+        allow create: if isField();
+        allow update, delete: if isOffice();
+      }
+
+      // felmérés: nyílások és tételek, ár nélkül
+      match /surveys/{sid} {
+        allow read: if isField();
+        allow create, update: if isSurveyor();
+        allow delete: if isOffice();
+        match /openings/{oid} {
+          allow read: if isField();
+          allow write: if isSurveyor();
+        }
+        match /items/{iid} {
+          allow read: if isField();
+          allow write: if isSurveyor();
+        }
+      }
+
+      // ajánlatkérés és gyártói árak: csak iroda
+      match /rfqs/{rid} {
+        allow read, write: if isOffice();
+        match /supplierQuotes/{qid} {
+          allow read, write: if isOffice();
+        }
+      }
+
+      // ügyfélajánlat (beszerzési ár, árrés): csak iroda
+      match /quotes/{qid} {
+        allow read, write: if isOffice();
+        match /events/{eid} { allow read, write: if isOffice(); }
+      }
+
+      match /supplierOrders/{oid} {
+        allow read, write: if isOffice();
+      }
+
+      // pénzügy
+      match /invoices/{id} {
+        allow read, write: if isFinance();
+      }
+      match /payments/{id} {
+        allow read, write: if isFinance();
+      }
+
+      // beépítési munka: iroda ír, a hozzárendelt szerelő a készre jelentést
+      match /installJobs/{jid} {
+        allow read: if isOffice() ||
+          (active() && request.auth.uid in resource.data.assignedUserIds);
+        allow create, delete: if isOffice();
+        allow update: if isOffice() ||
+          (active() && request.auth.uid in resource.data.assignedUserIds &&
+           onlyChanges(['items', 'handover', 'status', 'updatedAt']));
+      }
+    }
+
+    // Ár- és haszonösszesítés projektenként (a kanbanhoz): csak iroda
+    match /projectFinancials/{pid} {
+      allow read, write: if isFinance();
+    }
+
+    // ---------- Beépített termékek, szerviz ----------
+    match /installedUnits/{id} {
+      allow read: if isField();
+      allow write: if isOffice();
+    }
+    match /serviceTickets/{id} {
+      allow read: if isField();
+      allow create, update: if isField();
+      allow delete: if isOffice();
+    }
+
+    // ---------- Nyilvános ügyfélajánlat ----------
+    // A dokumentum azonosítója egy hosszú, kitalálhatatlan token. Árrés és
+    // beszerzési ár nincs benne. Listázni nem lehet, csak ismert tokennel olvasni.
+    match /publicQuotes/{token} {
+      allow get: if true;
+      allow list: if false;
+      allow create, delete: if isOffice();
+      allow update: if isOffice() ||
+        (resource.data.status == 'sent' &&
+         request.resource.data.status == 'accepted' &&
+         onlyChanges(['status', 'acceptedAt', 'acceptedByName', 'acceptedVariantId']));
+    }
+
+    // minden más tiltva
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

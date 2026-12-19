@@ -1,0 +1,15 @@
+{
+  "indexes": [
+    { "collectionGroup": "projects", "queryScope": "COLLECTION",
+      "fields": [ { "fieldPath": "status", "order": "ASCENDING" }, { "fieldPath": "updatedAt", "order": "DESCENDING" } ] },
+    { "collectionGroup": "projects", "queryScope": "COLLECTION",
+      "fields": [ { "fieldPath": "ownerId", "order": "ASCENDING" }, { "fieldPath": "nextActionAt", "order": "ASCENDING" } ] },
+    { "collectionGroup": "installJobs", "queryScope": "COLLECTION_GROUP",
+      "fields": [ { "fieldPath": "assignedUserIds", "arrayConfig": "CONTAINS" }, { "fieldPath": "scheduledStart", "order": "ASCENDING" } ] },
+    { "collectionGroup": "quotes", "queryScope": "COLLECTION_GROUP",
+      "fields": [ { "fieldPath": "status", "order": "ASCENDING" }, { "fieldPath": "sentAt", "order": "ASCENDING" } ] },
+    { "collectionGroup": "installedUnits", "queryScope": "COLLECTION",
+      "fields": [ { "fieldPath": "warrantyUntil", "order": "ASCENDING" } ] }
+  ],
+  "fieldOverrides": []
+}

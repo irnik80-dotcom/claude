@@ -1,0 +1,430 @@
+{
+ "productTypes": [
+  {
+   "id": "pvc_window",
+   "categoryId": "window",
+   "name": "Műanyag ablak",
+   "pricingUnit": "m2",
+   "isMotorizable": false,
+   "isService": false,
+   "active": true,
+   "attributes": [
+    {
+     "key": "width_mm",
+     "label": "Szélesség",
+     "dataType": "number",
+     "required": true,
+     "affectsPrice": true,
+     "voiceAliases": [
+      "szélesség",
+      "széles"
+     ],
+     "unit": "mm",
+     "min": 200,
+     "max": 4000
+    },
+    {
+     "key": "height_mm",
+     "label": "Magasság",
+     "dataType": "number",
+     "required": true,
+     "affectsPrice": true,
+     "voiceAliases": [
+      "magasság",
+      "magas"
+     ],
+     "unit": "mm",
+     "min": 200,
+     "max": 3000
+    },
+    {
+     "key": "opening",
+     "label": "Nyitásmód",
+     "dataType": "choice",
+     "required": true,
+     "affectsPrice": true,
+     "voiceAliases": [],
+     "options": [
+      {
+       "value": "fixed",
+       "label": "Fix",
+       "voiceAliases": [
+        "fix",
+        "nem nyíló"
+       ]
+      },
+      {
+       "value": "tilt_turn",
+       "label": "Bukó-nyíló",
+       "voiceAliases": [
+        "bukó nyíló",
+        "bukónyíló"
+       ]
+      },
+      {
+       "value": "turn",
+       "label": "Nyíló",
+       "voiceAliases": [
+        "nyíló"
+       ]
+      }
+     ]
+    },
+    {
+     "key": "hinge",
+     "label": "Nyitásirány",
+     "dataType": "choice",
+     "required": false,
+     "affectsPrice": false,
+     "voiceAliases": [],
+     "options": [
+      {
+       "value": "left",
+       "label": "Bal",
+       "voiceAliases": [
+        "bal"
+       ]
+      },
+      {
+       "value": "right",
+       "label": "Jobb",
+       "voiceAliases": [
+        "jobb"
+       ]
+      }
+     ]
+    },
+    {
+     "key": "color",
+     "label": "Szín",
+     "dataType": "choice",
+     "required": true,
+     "affectsPrice": true,
+     "voiceAliases": [],
+     "options": [
+      {
+       "value": "white",
+       "label": "Fehér",
+       "voiceAliases": [
+        "fehér"
+       ]
+      },
+      {
+       "value": "anthracite",
+       "label": "Antracit",
+       "voiceAliases": [
+        "antracit",
+        "szürke"
+       ]
+      },
+      {
+       "value": "golden_oak",
+       "label": "Aranytölgy",
+       "voiceAliases": [
+        "aranytölgy"
+       ]
+      }
+     ]
+    },
+    {
+     "key": "glazing",
+     "label": "Üvegezés",
+     "dataType": "choice",
+     "required": false,
+     "affectsPrice": true,
+     "voiceAliases": [],
+     "options": [
+      {
+       "value": "double",
+       "label": "2 rétegű",
+       "voiceAliases": [
+        "kétrétegű",
+        "dupla"
+       ]
+      },
+      {
+       "value": "triple",
+       "label": "3 rétegű",
+       "voiceAliases": [
+        "háromrétegű",
+        "tripla"
+       ]
+      }
+     ]
+    },
+    {
+     "key": "sill",
+     "label": "Külső párkány",
+     "dataType": "boolean",
+     "required": false,
+     "affectsPrice": true,
+     "voiceAliases": [
+      "párkány"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sectional_gate",
+   "categoryId": "gate",
+   "name": "Szekcionált garázskapu",
+   "pricingUnit": "piece",
+   "isMotorizable": true,
+   "isService": false,
+   "active": true,
+   "attributes": [
+    {
+     "key": "width_mm",
+     "label": "Nyílásszélesség",
+     "dataType": "number",
+     "required": true,
+     "affectsPrice": true,
+     "voiceAliases": [
+      "szélesség"
+     ],
+     "unit": "mm"
+    },
+    {
+     "key": "height_mm",
+     "label": "Nyílásmagasság",
+     "dataType": "number",
+     "required": true,
+     "affectsPrice": true,
+     "voiceAliases": [
+      "magasság"
+     ],
+     "unit": "mm"
+    },
+    {
+     "key": "lintel_mm",
+     "label": "Áthidaló alatti hely",
+     "dataType": "number",
+     "required": true,
+     "affectsPrice": false,
+     "voiceAliases": [
+      "áthidaló"
+     ],
+     "unit": "mm"
+    },
+    {
+     "key": "depth_mm",
+     "label": "Beállási mélység",
+     "dataType": "number",
+     "required": true,
+     "affectsPrice": false,
+     "voiceAliases": [
+      "mélység"
+     ],
+     "unit": "mm"
+    },
+    {
+     "key": "side_left_mm",
+     "label": "Bal oldalfal",
+     "dataType": "number",
+     "required": true,
+     "affectsPrice": false,
+     "voiceAliases": [
+      "bal oldal"
+     ],
+     "unit": "mm"
+    },
+    {
+     "key": "side_right_mm",
+     "label": "Jobb oldalfal",
+     "dataType": "number",
+     "required": true,
+     "affectsPrice": false,
+     "voiceAliases": [
+      "jobb oldal"
+     ],
+     "unit": "mm"
+    },
+    {
+     "key": "panel",
+     "label": "Lemezminta",
+     "dataType": "choice",
+     "required": false,
+     "affectsPrice": true,
+     "voiceAliases": [],
+     "options": [
+      {
+       "value": "smooth",
+       "label": "Sima",
+       "voiceAliases": [
+        "sima"
+       ]
+      },
+      {
+       "value": "cassette",
+       "label": "Kazettás",
+       "voiceAliases": [
+        "kazettás"
+       ]
+      },
+      {
+       "value": "window",
+       "label": "Ablakos",
+       "voiceAliases": [
+        "ablakos"
+       ]
+      }
+     ]
+    },
+    {
+     "key": "color",
+     "label": "Szín",
+     "dataType": "choice",
+     "required": true,
+     "affectsPrice": true,
+     "voiceAliases": [],
+     "options": [
+      {
+       "value": "white",
+       "label": "Fehér",
+       "voiceAliases": [
+        "fehér"
+       ]
+      },
+      {
+       "value": "anthracite",
+       "label": "Antracit",
+       "voiceAliases": [
+        "antracit",
+        "szürke"
+       ]
+      },
+      {
+       "value": "golden_oak",
+       "label": "Aranytölgy",
+       "voiceAliases": [
+        "aranytölgy"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ext_blind",
+   "categoryId": "shading",
+   "name": "Külső zsaluzia",
+   "pricingUnit": "m2",
+   "isMotorizable": true,
+   "isService": false,
+   "active": true,
+   "attributes": [
+    {
+     "key": "width_mm",
+     "label": "Szélesség",
+     "dataType": "number",
+     "required": true,
+     "affectsPrice": true,
+     "voiceAliases": [
+      "szélesség"
+     ],
+     "unit": "mm"
+    },
+    {
+     "key": "height_mm",
+     "label": "Magasság",
+     "dataType": "number",
+     "required": true,
+     "affectsPrice": true,
+     "voiceAliases": [
+      "magasság"
+     ],
+     "unit": "mm"
+    },
+    {
+     "key": "drive",
+     "label": "Működtetés",
+     "dataType": "choice",
+     "required": true,
+     "affectsPrice": true,
+     "voiceAliases": [],
+     "options": [
+      {
+       "value": "manual",
+       "label": "Kézi",
+       "voiceAliases": [
+        "kézi"
+       ]
+      },
+      {
+       "value": "motor",
+       "label": "Motoros",
+       "voiceAliases": [
+        "motoros"
+       ]
+      }
+     ]
+    },
+    {
+     "key": "color",
+     "label": "Szín",
+     "dataType": "choice",
+     "required": true,
+     "affectsPrice": true,
+     "voiceAliases": [],
+     "options": [
+      {
+       "value": "white",
+       "label": "Fehér",
+       "voiceAliases": [
+        "fehér"
+       ]
+      },
+      {
+       "value": "anthracite",
+       "label": "Antracit",
+       "voiceAliases": [
+        "antracit",
+        "szürke"
+       ]
+      },
+      {
+       "value": "golden_oak",
+       "label": "Aranytölgy",
+       "voiceAliases": [
+        "aranytölgy"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "gate_motor",
+   "categoryId": "motor",
+   "name": "Kapumotor + vezérlés",
+   "pricingUnit": "piece",
+   "isMotorizable": false,
+   "isService": false,
+   "active": true,
+   "attributes": [
+    {
+     "key": "remotes",
+     "label": "Távirányítók száma",
+     "dataType": "number",
+     "required": true,
+     "affectsPrice": false,
+     "voiceAliases": [
+      "távirányító"
+     ],
+     "min": 0,
+     "max": 10
+    },
+    {
+     "key": "photocell",
+     "label": "Fotocella",
+     "dataType": "boolean",
+     "required": false,
+     "affectsPrice": false,
+     "voiceAliases": [
+      "fotocella"
+     ]
+    }
+   ]
+  }
+ ]
+}
