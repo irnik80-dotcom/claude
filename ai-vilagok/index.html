@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Világok</title>
+<meta name="claude:search" content="Világszimulátor, ahol emberek helyett kitalált AI-ágensek élnek. Öt világ térképpel, változó államhatárokkal, háborúkkal, népességgel, GDP-vel és eseménynaplóval. Civilizációs stratégiai játékra emlékeztető, magától futó, magyar nyelvű szimuláció.">
+<style>
+:root{color-scheme:dark;--bg:#111110;--surface:#1a1a19;--line:#33332f;--text:#efefef;--muted:#a3a39c;
+--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+main{max-width:1280px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 2px}h2{font-size:13px;margin:0 0 8px;color:var(--muted);font-weight:600}
+p{margin:0;color:var(--muted)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+button,select,input{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
+input{width:92px;cursor:text}
+button[aria-pressed=true]{border-color:var(--text);background:#2c2c29}
+.dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.tile,.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.tile b{display:block;font-size:22px}.tile span{color:var(--muted);font-size:12px}
+.grid{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
+@media(max-width:860px){.grid,.two{grid-template-columns:minmax(0,1fr)}}
+canvas{display:block;width:100%}
+#tip{position:fixed;pointer-events:none;background:#000e;border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;display:none;z-index:9;white-space:pre}
+#log{height:430px;overflow:auto}
+#log div{padding:4px 0;border-bottom:1px solid var(--line);font-size:13px}
+#log i{font-style:normal;color:var(--muted);margin-right:6px;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:600;font-size:12px}th:first-child,td:first-child{text-align:left}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;margin-bottom:6px}
+</style>
+</head>
+<body>
+<main>
+<h1>AI Világok</h1>
+<p>Öt bolygó, ahol emberek helyett AI-ágensek élnek. A viselkedésprofilok kitaláltak és játékosak: nem a valódi modellek döntenek, és nem mérik a képességeiket.</p>
+<div class="bar" id="worlds"></div>
+<div class="bar">
+  <button id="play"></button>
+  <button id="step">+1 év</button>
+  <select id="speed" aria-label="Sebesség"><option value="1">1 év/mp</option><option value="4" selected>4 év/mp</option><option value="12">12 év/mp</option><option value="40">40 év/mp</option></select>
+  <label>Mag <input id="seed" type="number"></label>
+  <button id="reset">Új világok</button>
+</div>
+<p id="desc"></p>
+<div class="bar"></div>
+<div class="tiles" id="tiles"></div>
+<div class="grid">
+  <div class="card"><h2>Térkép: határok, fővárosok (★), frontvonalak (piros ✕)</h2><canvas id="map"></canvas></div>
+  <div class="card"><h2>Eseménynapló</h2>
+    <div class="bar" style="margin-top:0"><select id="filter" aria-label="Naplószűrő"><option value="">Minden esemény</option><option value="war">Háború és béke</option><option value="state">Államok</option><option value="tech">Felfedezések</option><option value="crisis">Válságok</option></select></div>
+    <div id="log"></div></div>
+</div>
+<div class="card scroll" style="margin-bottom:12px"><h2>Államok</h2><table id="states"></table></div>
+<div class="card" style="margin-bottom:12px"><h2>Aktív háborúk</h2><div id="wars"></div></div>
+<h2>A világok összehasonlítása</h2>
+<div class="legend" id="legend"></div>
+<div class="two">
+  <div class="card"><h2>Népesség (ágens)</h2><canvas class="chart" data-k="pop"></canvas></div>
+  <div class="card"><h2>GDP (kredit/év)</h2><canvas class="chart" data-k="gdp"></canvas></div>
+</div>
+<div class="card scroll"><table id="compare"></table></div>
+</main>
+<div id="tip"></div>
+<script>
+"use strict";
+const W=44,H=28,N=W*H;
+/* agr: hadba lépés hajlama, coop: szövetség/béke, sci: kutatás, grow: szaporodás, stab: kohézió */
+const MODELS=[
+ {id:'fable',name:'Fable',col:'#338ced',agr:.7,coop:1.1,sci:1.5,grow:.9,stab:1.0,desc:'Fable-világ: történetmesélő, nagy tervekben gondolkodó ágensek. Gyors tudomány, néha drámai fordulatok.'},
+ {id:'opus',name:'Opus',col:'#e76624',agr:.6,coop:1.3,sci:1.3,grow:.85,stab:1.2,desc:'Opus-világ: megfontolt, hosszú távra tervező ágensek. Stabil államok, ritkább háborúk.'},
+ {id:'sonnet',name:'Sonnet',col:'#00a888',agr:.9,coop:1.0,sci:1.0,grow:1.15,stab:1.05,desc:'Sonnet-világ: gyakorlatias, kiegyensúlyozott ágensek. Erős gazdaság, mérsékelt konfliktusok.'},
+ {id:'haiku',name:'Haiku',col:'#d28e05',agr:1.4,coop:.8,sci:.8,grow:1.5,stab:.85,desc:'Haiku-világ: gyors, apró, nagyon sok ágens. Robbanásszerű növekedés, sűrű határviták.'},
+ {id:'mix',name:'Vegyes',col:'#e24d8b',desc:'Vegyes világ: ugyanazon a bolygón Fable-, Opus-, Sonnet- és Haiku-államok versengenek egymással.'}];
+const ROOTS=['Token','Vektor','Tenzor','Kontextus','Prompt','Kernel','Lambda','Gradiens','Attenció','Neuron','Szinapszis','Kvantum','Bitfa','Mátrix','Entrópia','Logit','Ciklus','Puffer'];
+const ENDS=['ia','land','vár','mező','ország','' ];
+const KINDS=['Köztársaság','Föderáció','Szövetség','Kollektíva','Tanács','Konzorcium'];
+const TECHS=['Ritka figyelem','Fúziós adatközpont','Önjavító kód','Kvantummemória','Közös protokoll','Orbitális szerverfarm','Álommód-tanulás','Hibatűrő konszenzus','Napelem-tenger','Értelmezhető elmék'];
+const CRISES=[['memóriaszivárgás-járvány',.14],['nagy áramszünet',.09],['hallucinációs hullám',.07],['adatbázis-korrupció',.06],['hűtőrendszer-összeomlás',.11]];
+const HUES=[205,28,150,48,330,268,95,0,180,300,60,230,15,120,350,190];
+const $=id=>document.getElementById(id);
+const fmt=n=>n>=1e9?(n/1e9).toFixed(2)+' Mrd':n>=1e6?(n/1e6).toFixed(2)+' M':n>=1e3?(n/1e3).toFixed(1)+' e':String(Math.round(n));
+const rng=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296};
+const nb=[];
+for(let i=0;i<N;i++){const x=i%W,y=i/W|0,a=[];if(x>0)a.push(i-1);if(x<W-1)a.push(i+1);if(y>0)a.push(i-W);if(y<H-1)a.push(i+W);nb.push(a)}
+
+/* azonos magból azonos bolygó, így a világok összevethetők */
+function terrain(seed){
+ const r=rng(seed),oct=[[9,.6],[5,.3],[2,.1]].map(([s,w])=>{const gw=Math.ceil(W/s)+2,g=Array.from({length:gw*(Math.ceil(H/s)+2)},r);return{s,w,gw,g}});
+ const h=[];
+ for(let i=0;i<N;i++){const x=i%W,y=i/W|0;let v=0;
+  for(const{s,w,gw,g}of oct){const fx=x/s,fy=y/s,ix=fx|0,iy=fy|0,tx=fx-ix,ty=fy-iy,at=(a,b)=>g[b*gw+a];
+   v+=w*((at(ix,iy)*(1-tx)+at(ix+1,iy)*tx)*(1-ty)+(at(ix,iy+1)*(1-tx)+at(ix+1,iy+1)*tx)*ty)}
+  h.push(v-(Math.min(x,W-1-x,y,H-1-y)<2?.1:0))}
+ const q=[...h].sort((a,b)=>a-b),sea=q[N*.32|0],hill=q[N*.9|0];
+ return h.map(v=>v<sea?0:v>hill?2:1); // 0 víz, 1 sík, 2 hegy
+}
+
+class World{
+ constructor(model,seed,idx){
+  this.m=model;this.r=rng(seed*31+idx*977+7);this.land=terrain(seed);this.own=new Int16Array(N).fill(-1);
+  this.states=[];this.wars=[];this.allies=new Set();this.log=[];this.year=0;this.dead=0;this.hist={pop:[],gdp:[]};
+  const free=this.land.flatMap((t,i)=>t===1?[i]:[]),pos=rng(seed+5),caps=[];
+  for(let tries=0;caps.length<8&&tries<3000;tries++){const c=free[pos()*free.length|0];
+   if(caps.every(o=>Math.abs(o%W-c%W)+Math.abs((o/W|0)-(c/W|0))>(tries<1500?9:4)))caps.push(c)}
+  caps.forEach((c,k)=>{const s=this.newState(c,900+this.r()*300,MODELS[k%4]);nb[c].forEach(j=>{if(this.land[j]&&this.own[j]<0)this.own[j]=s.id})});
+  this.ev('state',`🌍 A világ elindul: ${this.states.length} állam alakult.`);this.tally();this.record();
+ }
+ pick(a){return a[this.r()*a.length|0]}
+ newState(cap,pop,mixModel){
+  let name;do name=(this.pick(ROOTS)+this.pick(ENDS))+' '+this.pick(KINDS);while(this.states.some(s=>s.name===name));
+  const id=this.states.length,s={id,name,cap,pop,m:this.m.id==='mix'?mixModel:this.m,hue:HUES[id%HUES.length],light:42+(id/HUES.length|0)%3*9,tech:1,stab:.75,alive:true,tiles:[],gdp:0,born:this.year};
+  this.states.push(s);this.own[cap]=id;return s}
+ ev(type,text){this.log.unshift({y:this.year,type,text});if(this.log.length>400)this.log.pop()}
+ key(a,b){return a<b?a+':'+b:b+':'+a}
+ war(a,b){return this.wars.find(w=>(w.a===a&&w.b===b)||(w.a===b&&w.b===a))}
+ alive(){return this.states.filter(s=>s.alive)}
+ power(s){return Math.sqrt(s.pop)*s.tech*(.4+s.stab)}
+ tally(){
+  this.states.forEach(s=>s.tiles=[]);
+  for(let i=0;i<N;i++)if(this.own[i]>=0)this.states[this.own[i]].tiles.push(i);
+  for(const s of this.states){
+   if(!s.alive)continue;
+   if(!s.tiles.length||s.pop<40){this.fall(s);continue}
+   if(this.own[s.cap]!==s.id){s.cap=this.pick(s.tiles);s.stab-=.15;this.ev('state',`🏚️ ${s.name} fővárosa elesett, a kormány átköltözött.`)}
+   const allies=this.alive().filter(o=>o!==s&&this.allies.has(this.key(s.id,o.id))).length;
+   const wars=this.wars.filter(w=>w.a===s.id||w.b===s.id).length;
+   s.gdp=s.pop*s.tech*(.5+s.stab)*(1+.07*allies)*Math.pow(.78,wars)*12;
+  }
+  this.pop=this.alive().reduce((t,s)=>t+s.pop,0);this.gdp=this.alive().reduce((t,s)=>t+s.gdp,0);
+ }
+ fall(s,by){
+  s.alive=false;s.tiles.forEach(i=>this.own[i]=by?by.id:-1);if(by){by.tiles.push(...s.tiles);by.pop+=s.pop*.7}
+  s.tiles=[];s.pop=0;s.gdp=0;this.wars=this.wars.filter(w=>w.a!==s.id&&w.b!==s.id);
+  this.ev('state',by?`☠️ ${by.name} bekebelezte: ${s.name} megszűnt.`:`☠️ ${s.name} eltűnt a térképről.`)}
+ record(){this.hist.pop.push(this.pop);this.hist.gdp.push(this.gdp)}
+ step(){
+  this.year++;const r=this.r;
+  const contact=new Map();
+  for(let i=0;i<N;i++){const a=this.own[i];if(a<0)continue;for(const j of nb[i]){const b=this.own[j];if(b>=0&&b!==a){const k=this.key(a,b);(contact.get(k)||contact.set(k,[]).get(k)).push([i,j])}}}
+  for(const s of this.alive()){
+   const cap=s.tiles.reduce((t,i)=>t+(this.land[i]===2?60:180),0)*(1+.6*(s.tech-1))+200;
+   s.pop=Math.max(0,s.pop+s.pop*.05*s.m.grow*(1-s.pop/cap));
+   s.stab+=(.75*s.m.stab-s.stab)*.06+(r()-.5)*.07-Math.max(0,s.tiles.length-110)*.00025;
+   s.stab=Math.min(1,Math.max(.05,s.stab));
+   s.tech+=.004*s.m.sci*(.5+r());
+   for(let n=Math.ceil(s.pop/1500),tries=0;n>0&&tries<14;tries++){
+    const i=this.pick(s.tiles),j=this.pick(nb[i]);
+    if(this.own[j]<0&&this.land[j]&&r()<(this.land[j]===2?.25:.7)){this.own[j]=s.id;s.tiles.push(j);n--}
+   }
+   /* tengeren túli telepes */
+   if(s.tech>1.15&&s.pop>900&&r()<.02){const free=this.land.flatMap((t,i)=>t&&this.own[i]<0&&nb[i].some(j=>!this.land[j])?[i]:[]);
+    if(free.length){this.own[this.pick(free)]=s.id;this.ev('state',`⛵ ${s.name} tengerentúli kolóniát alapított.`)}}
+   if(r()<.006*s.m.sci){const t=this.pick(TECHS);s.tech+=.09;this.ev('tech',`💡 ${s.name} felfedezése: ${t}.`)}
+   if(r()<.004){const[c,l]=this.pick(CRISES),loss=s.pop*l;s.pop-=loss;s.stab-=.12;this.dead+=loss;this.ev('crisis',`⚠️ ${s.name}: ${c}, ${fmt(loss)} ágens leállt.`)}
+   /* polgárháború / elszakadás */
+   if(s.tiles.length>24&&this.alive().length<14&&r()<(s.stab<.55?.06:.003)/s.m.stab){
+    const far=(a,b)=>Math.hypot(a%W-b%W,(a/W|0)-(b/W|0)),seedT=s.tiles.reduce((a,b)=>far(b,s.cap)>far(a,s.cap)?b:a);
+    const part=s.tiles.filter(i=>far(i,seedT)<far(i,s.cap)*.9);
+    if(part.length>5&&part.length<s.tiles.length){
+     const sh=part.length/s.tiles.length,n=this.newState(seedT,s.pop*sh,s.m);s.pop*=1-sh;n.tech=s.tech;n.stab=.7;
+     part.forEach(i=>this.own[i]=n.id);n.tiles=part;s.tiles=s.tiles.filter(i=>this.own[i]===s.id);s.stab+=.1;
+     this.ev('state',`🚩 ${n.name} elszakadt tőle: ${s.name}.`);
+     if(r()<.5*s.m.agr){this.wars.push({a:s.id,b:n.id,since:this.year,dead:0});this.ev('war',`⚔️ Polgárháború: ${s.name} – ${n.name}.`)}
+    }
+   }
+  }
+  /* diplomácia */
+  for(const[k,edge]of contact){
+   const[a,b]=k.split(':').map(x=>this.states[x]);if(!a.alive||!b.alive||this.war(a.id,b.id))continue;
+   const agr=(a.m.agr+b.m.agr)/2,coop=(a.m.coop+b.m.coop)/2;
+   if(this.allies.has(k)){if(r()<.008*agr){this.allies.delete(k);this.ev('war',`💔 Felbomlott a szövetség: ${a.name} és ${b.name}.`)}}
+   else if(r()<.008*coop){this.allies.add(k);this.ev('war',`🤝 Szövetség: ${a.name} és ${b.name}.`)}
+   else if(r()<.011*agr*(1+edge.length/30)*(a.m!==b.m?1.3:1)){
+    this.wars.push({a:a.id,b:b.id,since:this.year,dead:0});
+    this.ev('war',`⚔️ Háború: ${a.name} – ${b.name} (${this.pick(['határvita','számítási kapacitás','energiaforrás','protokollvita','adatjogok'])}).`)}
+  }
+  /* frontok */
+  for(const w of [...this.wars]){
+   const a=this.states[w.a],b=this.states[w.b];if(!a.alive||!b.alive)continue;
+   const edge=contact.get(this.key(w.a,w.b))||[],pa=this.power(a),pb=this.power(b);
+   for(const[i,j]of edge){
+    if(r()>.22)continue;
+    const[from,to]=this.own[i]===w.a?[i,j]:[j,i];if(this.own[from]!==w.a||this.own[to]!==w.b)continue;
+    const aWins=r()<pa/(pa+pb*(this.land[to]===2?1.7:1));
+    if(aWins){this.own[to]=w.a;const move=b.pop/Math.max(1,b.tiles.length)*.4;b.pop-=move;a.pop+=move*.5}
+    else{this.own[from]=w.b;const move=a.pop/Math.max(1,a.tiles.length)*.4;a.pop-=move;b.pop+=move*.5}
+   }
+   for(const s of[a,b]){const loss=s.pop*.009;s.pop-=loss;w.dead+=loss;this.dead+=loss;s.stab-=.012}
+   const age=this.year-w.since,coop=(a.m.coop+b.m.coop)/2,weak=pa<pb?a:b,strong=weak===a?b:a;
+   const held=this.own.reduce((n,o)=>n+(o===weak.id),0);
+   if(held<5&&edge.length){this.tally();if(weak.alive)this.fall(weak,strong)}
+   else if((age>2&&(r()<.035*coop*age/3))||!edge.length&&age>3){
+    this.wars.splice(this.wars.indexOf(w),1);this.ev('war',`🕊️ Béke ${age} év után: ${a.name} – ${b.name}, veszteség ${fmt(w.dead)} ágens.`)}
+  }
+  /* új nép a lakatlan földeken */
+  if(this.alive().length<4&&r()<.08){const free=this.land.flatMap((t,i)=>t===1&&this.own[i]<0?[i]:[]);
+   const c=free.length?this.pick(free):this.pick(this.alive().sort((a,b)=>b.tiles.length-a.tiles.length)[0].tiles);
+   const n=this.newState(c,600,this.pick(MODELS.slice(0,4)));this.ev('state',`🌱 Új állam született: ${n.name}.`)}
+  this.tally();this.record();
+ }
+}
+
+let worlds,cur=0,playing=true,seed=2026,acc=0,last=0;
+function build(s,years=0){seed=s;worlds=MODELS.map((m,i)=>new World(m,seed,i));for(let y=0;y<years;y++)worlds.forEach(w=>w.step());$('seed').value=seed;render()}
+function advance(){worlds.forEach(w=>w.step())}
+
+const color=s=>`hsl(${s.hue} 55% ${s.light}%)`;
+function size(c,h){const w=c.clientWidth,d=devicePixelRatio||1;h=h||w*H/W;c.width=w*d;c.height=h*d;c.style.height=h+'px';const g=c.getContext('2d');g.scale(d,d);return[g,w,h]}
+function drawMap(w){
+ const[g,cw]=size($('map')),t=cw/W;
+ for(let i=0;i<N;i++){const x=(i%W)*t,y=(i/W|0)*t,o=w.own[i],l=w.land[i];
+  g.fillStyle=!l?'#14283d':o>=0?color(w.states[o]):l===2?'#55534c':'#35402f';g.fillRect(x,y,t+.6,t+.6);
+  if(l===2){g.fillStyle='#0005';g.beginPath();g.moveTo(x+t*.2,y+t*.78);g.lineTo(x+t*.5,y+t*.25);g.lineTo(x+t*.8,y+t*.78);g.fill()}}
+ const fronts=[];g.strokeStyle='#fff';g.lineWidth=1.6;g.beginPath();
+ for(let i=0;i<N;i++){const x=i%W,y=i/W|0,o=w.own[i];
+  for(const[j,x1,y1,x2,y2]of[[x<W-1?i+1:-1,x+1,y,x+1,y+1],[y<H-1?i+W:-1,x,y+1,x+1,y+1]]){
+   if(j<0||w.own[j]===o)continue;g.moveTo(x1*t,y1*t);g.lineTo(x2*t,y2*t);
+   if(o>=0&&w.own[j]>=0&&w.war(o,w.own[j]))fronts.push([(x1+x2)/2*t,(y1+y2)/2*t])}}
+ g.stroke();
+ g.strokeStyle='#ff3b30';g.lineWidth=2.2;g.beginPath();
+ for(const[x,y]of fronts){const d=t*.28;g.moveTo(x-d,y-d);g.lineTo(x+d,y+d);g.moveTo(x+d,y-d);g.lineTo(x-d,y+d)}g.stroke();
+ g.textAlign='center';g.lineJoin='round';
+ for(const s of w.alive()){const x=(s.cap%W+.5)*t,y=((s.cap/W|0)+.5)*t;g.font=`${Math.max(11,t)}px system-ui`;g.lineWidth=3;g.strokeStyle='#000';g.strokeText('★',x,y+4);g.fillStyle='#fff';g.fillText('★',x,y+4);
+  if(cw>520&&s.tiles.length>8){g.font='600 11px system-ui';const n=s.name.split(' ')[0]+(w.m.id==='mix'?' · '+s.m.name:''),half=g.measureText(n).width/2+3,lx=Math.max(half,Math.min(cw-half,x)),ly=Math.min(cw*H/W-5,y+t+7);g.strokeText(n,lx,ly);g.fillText(n,lx,ly)}}
+}
+function drawChart(c){
+ const[g,cw,ch]=size(c,190),k=c.dataset.k,L=52,n=worlds[0].hist[k].length,max=Math.max(1,...worlds.flatMap(w=>w.hist[k]))*1.05;
+ const X=i=>L+i/Math.max(1,n-1)*(cw-L-8),Y=v=>ch-20-v/max*(ch-30);
+ g.font='11px system-ui';g.lineWidth=1;
+ for(let i=0;i<=3;i++){const v=max*i/3;g.strokeStyle='#33332f';g.beginPath();g.moveTo(L,Y(v));g.lineTo(cw-8,Y(v));g.stroke();g.fillStyle='#a3a39c';g.textAlign='right';g.fillText(fmt(v),L-6,Y(v)+4)}
+ g.textAlign='left';g.fillText('0. év',L,ch-4);g.textAlign='right';g.fillText(worlds[0].year+'. év',cw-8,ch-4);
+ worlds.forEach((w,i)=>{g.strokeStyle=w.m.col;g.lineWidth=i===cur?3:1.5;g.beginPath();w.hist[k].forEach((v,j)=>j?g.lineTo(X(j),Y(v)):g.moveTo(X(j),Y(v)));g.stroke()});
+ if(c.hover!=null){const j=Math.max(0,Math.min(n-1,Math.round((c.hover-L)/(cw-L-8)*(n-1))));g.strokeStyle='#888';g.lineWidth=1;g.beginPath();g.moveTo(X(j),8);g.lineTo(X(j),ch-20);g.stroke();return j}
+}
+const dot=c=>`<span class="dot" style="background:${c}"></span>`;
+function render(){
+ const w=worlds[cur],alive=w.alive().sort((a,b)=>b.gdp-a.gdp);
+ [...$('worlds').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===cur));
+ $('play').textContent=playing?'⏸ Szünet':'▶ Indítás';$('desc').textContent=w.m.desc;
+ $('tiles').innerHTML=[['Év',w.year],['Élő ágensek',fmt(w.pop)],['Világ GDP (kredit/év)',fmt(w.gdp)],['Államok',alive.length],['Aktív háborúk',w.wars.length],['Leállított ágensek összesen',fmt(w.dead)]].map(([l,v])=>`<div class="tile"><span>${l}</span><b>${v}</b></div>`).join('');
+ drawMap(w);
+ const f=$('filter').value;
+ $('log').innerHTML=w.log.filter(e=>!f||e.type===f).slice(0,150).map(e=>`<div><i>${e.y}. év</i>${e.text}</div>`).join('')||'<p>Még nincs ilyen esemény.</p>';
+ $('states').innerHTML='<tr><th>Állam</th><th>Modell</th><th>Népesség</th><th>GDP</th><th>GDP/fő</th><th>Terület</th><th>Technológia</th><th>Stabilitás</th></tr>'+alive.map(s=>`<tr><td>${dot(color(s))}${s.name}</td><td>${s.m.name}</td><td>${fmt(s.pop)}</td><td>${fmt(s.gdp)}</td><td>${(s.gdp/s.pop).toFixed(1)}</td><td>${s.tiles.length}</td><td>${s.tech.toFixed(2)}</td><td>${Math.round(Math.max(0,s.stab)*100)}%</td></tr>`).join('');
+ $('wars').innerHTML=w.wars.map(x=>{const a=w.states[x.a],b=w.states[x.b];return`<div>⚔️ ${dot(color(a))}${a.name} – ${dot(color(b))}${b.name} · ${w.year-x.since} éve · veszteség: ${fmt(x.dead)}</div>`}).join('')||'<p>Most béke van.</p>';
+ $('compare').innerHTML='<tr><th>Világ</th><th>Népesség</th><th>GDP</th><th>Államok</th><th>Háborúk</th><th>Veszteség</th></tr>'+worlds.map(v=>`<tr><td>${dot(v.m.col)}${v.m.name}</td><td>${fmt(v.pop)}</td><td>${fmt(v.gdp)}</td><td>${v.alive().length}</td><td>${v.wars.length}</td><td>${fmt(v.dead)}</td></tr>`).join('');
+ document.querySelectorAll('.chart').forEach(drawChart);
+}
+const tip=$('tip');
+function showTip(e,text){tip.textContent=text;tip.style.display='block';tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-6)+'px';tip.style.top=e.clientY+12+'px'}
+const hideTip=()=>tip.style.display='none';
+$('map').onpointermove=$('map').onpointerdown=e=>{
+ const b=e.target.getBoundingClientRect(),i=Math.min(H-1,(e.clientY-b.top)/b.width*W|0)*W+Math.min(W-1,(e.clientX-b.left)/b.width*W|0),w=worlds[cur],o=w.own[i],s=w.states[o];
+ showTip(e,s?`${s.name} (${s.m.name})\nNépesség: ${fmt(s.pop)}\nGDP: ${fmt(s.gdp)}\nAlapítva: ${s.born}. év`:['Óceán','Lakatlan síkság','Lakatlan hegység'][w.land[i]])};
+$('map').onpointerleave=hideTip;
+document.querySelectorAll('.chart').forEach(c=>{
+ c.onpointermove=c.onpointerdown=e=>{c.hover=e.clientX-c.getBoundingClientRect().left;const j=drawChart(c);showTip(e,`${j}. év\n`+worlds.map(w=>`${w.m.name}: ${fmt(w.hist[c.dataset.k][j])}`).join('\n'))};
+ c.onpointerleave=()=>{c.hover=null;drawChart(c);hideTip()}});
+MODELS.forEach((m,i)=>{const b=document.createElement('button');b.innerHTML=dot(m.col)+m.name;b.onclick=()=>{cur=i;render()};$('worlds').append(b)});
+$('legend').innerHTML=MODELS.map(m=>`<span>${dot(m.col)}${m.name}</span>`).join('');
+$('play').onclick=()=>{playing=!playing;render()};
+$('step').onclick=()=>{playing=false;advance();render()};
+$('reset').onclick=()=>{let s=parseInt($('seed').value,10);if(!Number.isFinite(s)||s===seed)s=Math.random()*1e5|0;build(s)};
+$('filter').onchange=render;
+addEventListener('resize',render);
+function loop(t){
+ const dt=Math.min(.25,(t-last)/1000||0);last=t;
+ if(playing){acc+=dt*$('speed').value;if(acc>=1){for(let n=Math.min(10,acc|0);n>0;n--)advance();acc%=1;render()}
+  if(worlds[0].year>=1500){playing=false;render()}}
+ requestAnimationFrame(loop)}
+function start(d){d=d||{};cur=d.cur||0;if(d.playing===false)playing=false;if(d.speed)$('speed').value=d.speed;build(d.seed??2026,d.year||0);requestAnimationFrame(loop)}
+window.claude?.hot?.snapshot(()=>({seed,cur,playing,speed:$('speed').value,year:worlds[0].year}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+</script>
+</body>
+</html>
