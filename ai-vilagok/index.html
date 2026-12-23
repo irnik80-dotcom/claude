@@ -194,7 +194,7 @@ class World{
  }
  pick(a){return a[this.r()*a.length|0]}
  newState(cap,pop,mixModel){
-  let name;do name=(this.pick(ROOTS)+this.pick(ENDS))+' '+this.pick(KINDS);while(this.states.some(s=>s.name===name||(this.year>fixFrom&&s.alive!==false&&s.name.split(' ')[0]===name.split(' ')[0])));
+  let name;do name=(this.pick(ROOTS)+this.pick(ENDS))+' '+this.pick(KINDS);while(this.states.some(s=>(s.name===name&&(this.states.length<500||s.alive!==false))||(this.year>fixFrom&&s.alive!==false&&s.name.split(' ')[0]===name.split(' ')[0])));
   const id=this.states.length,s={id,name,cap,pop,m:this.m.id==='mix'?mixModel:this.m,hue:HUES[id%HUES.length],light:42+(id/HUES.length|0)%3*9,tech:1,stab:.75,alive:true,tiles:[],gdp:0,born:this.year};
   this.states.push(s);this.own[cap]=id;return s}
  ev(type,text){this.log.unshift({y:this.year,type,text});if(this.log.length>400)this.log.pop()}
@@ -609,7 +609,7 @@ addEventListener('resize',render);
 function loop(t){
  const dt=Math.min(.25,(t-last)/1000||0);last=t;
  if(playing){acc+=dt*$('speed').value;if(acc>=1){for(let n=Math.min(10,acc|0);n>0;n--)advance();acc%=1;render()}
-  if(worlds[0].year>=1500){playing=false;render()}}
+  if(worlds[0].year>=5000){playing=false;render()}}
  if(t-saved>3000){saved=t;save()}
  requestAnimationFrame(loop)}
 let saved=0;
