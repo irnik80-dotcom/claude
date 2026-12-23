@@ -432,7 +432,7 @@ $('reset').onclick=()=>{let s=parseInt($('seed').value,10);if(!Number.isFinite(s
 $('filter').onchange=render;
 function report(){
  const w=worlds[cur],plain=t=>new DOMParser().parseFromString(t,'text/html').body.textContent,n=id=>w.states[id].name;
- return[`AI Világok – ${w.m.name}-világ, ${w.year}. év, mag: ${seed}, tanácsülések: ${w.orders.length}`,
+ return[`AI Világok – ${w.m.name}-világ, ${w.year}. év, mag: ${seed}, tanácsülések: ${w.orders.filter(o=>!o.rulesOnly).length}`,
  'Világok (népesség | GDP | államok | háborúk | veszteség):',...worlds.map(v=>`- ${v.m.name}: ${fmt(v.pop)} | ${fmt(v.gdp)} | ${v.alive().length} | ${v.wars.length} | ${fmt(v.dead)}${v.ai?' (Claude dönt)':''}`),
  'Államok:',...w.alive().map(s=>`- ${s.name} (${s.m.name}): népesség ${fmt(s.pop)}, GDP ${fmt(s.gdp)}, terület ${s.tiles.length}, cél: ${w.goal(s)[0]} (${w.rank(s)}.), energia ${w.energy(s)}, szövetség ${w.allyCount(s.id)}`),
  `Napelem-termelés: ${Math.round(w.worldSun()*100)}%, aktív csapások: ${w.dis.map(x=>x.d.name).join(', ')||'nincs'}`,
