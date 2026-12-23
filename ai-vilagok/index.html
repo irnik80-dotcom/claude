@@ -55,6 +55,7 @@ th{color:var(--muted);font-weight:600;font-size:12px}th:first-child,td:first-chi
   <h2>Valódi döntéshozatal</h2>
   <p>A gombra Claude dönt a kiválasztott világ államai nevében hadüzenetről, szövetségről és békéről, majd eltelik 10 év. Az első tanácsülés után abban a világban már csak Claude indít háborút, köt szövetséget vagy békét. A hívások a te Claude-használati keretedből mennek.</p>
   <p>Tanácsüléses világban: legfeljebb 2 szövetség; a megtámadott szövetségest meg kell védeni, különben a szövetség megszűnik; az energiaforrások (⚡) GDP-t adnak; minden államnak saját célja van.</p>
+  <p>Időnként természeti csapás (🔌 áramszünet, ☀️ napkitörés, 🧲 mágneses vihar, 🌪️ porvihar, 🌋 vulkánkitörés) veti vissza a napelem-termelést, minden világban egyszerre.</p>
   <div class="bar"><button id="council" disabled>🏛️ Tanácsülés</button><button id="cancel" hidden>Mégse</button><button id="copy">📋 Eredmények másolása</button><span id="status" role="status"></span></div>
   <textarea id="report" hidden readonly rows="10" aria-label="Eredmények szövegként"></textarea>
 </div>
@@ -116,9 +117,24 @@ function terrain(seed){
  return h.map(v=>v<sea?0:v>hill?2:1); // 0 víz, 1 sík, 2 hegy
 }
 
+/* Természeti csapások: csak a magtól és az évtől függnek, ezért minden világot egyszerre sújtanak,
+   és a világok saját véletlenforrását nem zavarják. chaos: az év, amely után jöhetnek (régi mentés múltja nem változik). */
+let chaos=0;
+const DIS={blackout:{name:'Nagy áramszünet',icon:'🔌',dur:2,sev:.6,r:9,col:'#000a'},
+ flare:{name:'Napkitörés',icon:'☀️',dur:2,sev:.35,col:'#ff8a0040'},
+ magnet:{name:'Mágneses vihar',icon:'🧲',dur:3,sev:.2,col:'#b06cff40'},
+ dust:{name:'Porvihar',icon:'🌪️',dur:3,sev:.5,band:5,col:'#c9955a88'},
+ volcano:{name:'Vulkánkitörés',icon:'🌋',dur:5,sev:.65,r:10,col:'#777b'}};
+function disasters(seed,year,land){
+ const out=[];
+ for(let y=Math.max(chaos+1,year-4);y<=year;y++){const r=rng(seed*7919+y*131);r();if(r()>.13)continue;
+  const type=Object.keys(DIS)[r()*5|0],d=DIS[type];if(year>=y+d.dur)continue;
+  const hills=type==='volcano'?land.flatMap((t,i)=>t===2?[i]:[]):[],c=hills.length?hills[r()*hills.length|0]:r()*N|0,cx=c%W,cy=c/W|0;
+  out.push({type,y,d,c,hit:i=>d.r?Math.hypot(i%W-cx,(i/W|0)-cy)<=d.r:d.band?Math.abs((i/W|0)-cy)<=d.band:true})}
+ return out}
 class World{
  constructor(model,seed,idx){
-  this.m=model;this.r=rng(seed*31+idx*977+7);this.land=terrain(seed);this.own=new Int16Array(N).fill(-1);
+  this.m=model;this.seed=seed;this.dis=[];this.sun=new Float32Array(N).fill(1);this.r=rng(seed*31+idx*977+7);this.land=terrain(seed);this.own=new Int16Array(N).fill(-1);
   this.states=[];this.ai=false;this.orders=[];this.offers=[];this.wars=[];this.allies=new Set();this.log=[];this.year=0;this.dead=0;this.hist={pop:[],gdp:[]};
   const free=this.land.flatMap((t,i)=>t===1?[i]:[]),pos=rng(seed+5),caps=[];
   for(let tries=0;caps.length<8&&tries<3000;tries++){const c=free[pos()*free.length|0];
@@ -137,6 +153,8 @@ class World{
  key(a,b){return a<b?a+':'+b:b+':'+a}
  goal(s){return GOALS[s.id%3]}
  rank(s){const f=this.goal(s)[1];return 1+this.alive().filter(o=>f(o)>f(s)).length}
+ sunOf(s){return s.tiles.length?s.tiles.reduce((t,i)=>t+this.sun[i],0)/s.tiles.length:1}
+ worldSun(){const a=this.alive(),n=a.reduce((t,s)=>t+s.tiles.length,0);return n?a.reduce((t,s)=>t+this.sunOf(s)*s.tiles.length,0)/n:1}
  energy(s){return this.res.filter(i=>this.own[i]===s.id).length}
  allyCount(id){return[...this.allies].filter(k=>k.split(':').map(Number).includes(id)&&k.split(':').every(x=>this.states[x].alive)).length}
  war(a,b){return this.wars.find(w=>(w.a===a&&w.b===b)||(w.a===b&&w.b===a))}
@@ -151,7 +169,7 @@ class World{
    if(this.own[s.cap]!==s.id){s.cap=this.pick(s.tiles);s.stab-=.15;this.ev('state',`🏚️ ${s.name} fővárosa elesett, a kormány átköltözött.`)}
    const allies=this.alive().filter(o=>o!==s&&this.allies.has(this.key(s.id,o.id))).length;
    const wars=this.wars.filter(w=>w.a===s.id||w.b===s.id).length;
-   s.gdp=s.pop*s.tech*(.5+s.stab)*(1+.07*allies)*Math.pow(.78,wars)*(this.v2?1+.12*this.energy(s):1)*12;
+   s.gdp=s.pop*s.tech*(.5+s.stab)*(1+.07*allies)*Math.pow(.78,wars)*(this.v2?1+.12*this.energy(s):1)*(.35+.65*this.sunOf(s))*12;
   }
   this.pop=this.alive().reduce((t,s)=>t+s.pop,0);this.gdp=this.alive().reduce((t,s)=>t+s.gdp,0);
  }
@@ -221,13 +239,22 @@ class World{
  pruneOffers(){this.offers=this.offers.filter(o=>this.states[o.from].alive&&this.states[o.to].alive&&(o.type==='peace'?this.war(o.from,o.to):!this.war(o.from,o.to)&&!this.allies.has(this.key(o.from,o.to))))}
  step(){
   this.year++;const r=this.r;
-  const contact=this.contact();
+  const contact=this.contact(),was=this.dis;
+  this.dis=disasters(this.seed,this.year,this.land);this.sun.fill(1);
+  for(const x of this.dis)for(let i=0;i<N;i++)if(x.hit(i))this.sun[i]*=1-x.d.sev;
+  for(const x of this.dis)if(x.y===this.year){const hit=this.alive().filter(s=>s.tiles.some(x.hit));
+   this.ev('crisis',`${x.d.icon} ${x.d.name}! A napelem-termelés ${Math.round(x.d.sev*100)}%-kal esik ${x.d.dur} évre, érintett államok: ${hit.length}.`);
+   for(const s of hit){if(x.type==='flare')s.tech=Math.max(1,s.tech-.03);
+    if(x.type==='volcano'){const near=s.tiles.filter(i=>Math.hypot(i%W-x.c%W,(i/W|0)-(x.c/W|0))<=3).length,loss=s.pop*.5*near/s.tiles.length;if(loss>1){s.pop-=loss;this.dead+=loss;this.ev('crisis',`🌋 ${s.name}: a láva és a hamu ${fmt(loss)} ágenst leállított.`)}}}}
+  for(const x of was)if(!this.dis.some(y=>y.y===x.y))this.ev('crisis',`🌤️ Véget ért: ${x.d.name.toLowerCase()}.`);
+  const storm=this.dis.some(x=>x.type==='magnet');
   for(const s of this.alive()){
-   const cap=s.tiles.reduce((t,i)=>t+(this.land[i]===2?60:180),0)*(1+.6*(s.tech-1))*(this.v2?1+.08*this.energy(s):1)+200;
+   const sun=this.sunOf(s);if(sun<1){const loss=s.pop*(1-sun)*.03;s.pop-=loss;this.dead+=loss}
+   const cap=s.tiles.reduce((t,i)=>t+(this.land[i]===2?60:180),0)*(1+.6*(s.tech-1))*(this.v2?1+.08*this.energy(s):1)*(.7+.3*sun)+200;
    s.pop=Math.max(0,s.pop+s.pop*.05*s.m.grow*(1-s.pop/cap));
-   s.stab+=(.75*s.m.stab-s.stab)*.06+(r()-.5)*.07-Math.max(0,s.tiles.length-110)*.00025;
+   s.stab+=(.75*s.m.stab-s.stab)*.06-(1-sun)*.04+(r()-.5)*.07-Math.max(0,s.tiles.length-110)*.00025;
    s.stab=Math.min(1,Math.max(.05,s.stab));
-   s.tech+=.004*s.m.sci*(.5+r());
+   s.tech+=.004*s.m.sci*(.5+r())*(storm?0:1);
    for(let n=Math.ceil(s.pop/1500),tries=0;n>0&&tries<14;tries++){
     const i=this.pick(s.tiles),j=this.pick(nb[i]);
     if(this.own[j]<0&&this.land[j]&&r()<(this.land[j]===2?.25:.7)){this.own[j]=s.id;s.tiles.push(j);n--}
@@ -289,7 +316,7 @@ class World{
 }
 
 let worlds,cur=0,playing=true,seed=2026,acc=0,last=0;
-function build(s,years=0,orders=[]){seed=s;worlds=MODELS.map((m,i)=>new World(m,seed,i));
+function build(s,years=0,orders=[],from=0){seed=s;chaos=from;worlds=MODELS.map((m,i)=>new World(m,seed,i));
  const replay=()=>worlds.forEach((w,i)=>(orders[i]||[]).filter(o=>o.y===w.year).forEach(o=>w.apply(o)));
  for(let y=0;y<years;y++){replay();worlds.forEach(w=>w.step())}replay();$('seed').value=seed;render()}
 function advance(){worlds.forEach(w=>w.step())}
@@ -300,7 +327,7 @@ let sample=null,ctl=null,busy=false,pending=0;
 function prompt(w,m){
  w.pruneOffers();w.pruneCalls();
  const contact=w.contact(),list=w.alive().map(s=>({id:s.id,nev:s.name,iranyitod:s.m===m,nepesseg:Math.round(s.pop),gdp:Math.round(s.gdp),technologia:+s.tech.toFixed(2),stabilitas:+Math.max(0,s.stab).toFixed(2),terulet:s.tiles.length,katonai_ero:Math.round(w.power(s)),
-  cel:w.goal(s)[0],helyezes_a_celban:w.rank(s),energiaforras:w.energy(s),szovetsegek_szama:w.allyCount(s.id),
+  cel:w.goal(s)[0],helyezes_a_celban:w.rank(s),energiaforras:w.energy(s),szovetsegek_szama:w.allyCount(s.id),napelem_termeles_szazalek:Math.round(w.sunOf(s)*100),
   vedelmi_hivasok:s.m===m?w.calls.filter(c=>c.ally===s.id).map(c=>({megtamadott_szovetseges:c.victim,tamado:c.foe})):undefined,
   beerkezett_ajanlatok:s.m===m?w.offers.filter(o=>o.to===s.id).map(o=>({from:o.from,tipus:o.type,uzenet:o.why})):undefined,
   kapcsolatok:w.alive().filter(o=>o!==s).map(o=>{const k=w.key(s.id,o.id),war=w.war(s.id,o.id);return{id:o.id,szomszed:contact.has(k),hatarhossz:(contact.get(k)||[]).length,viszony:war?`háború ${w.year-war.since} éve`:w.allies.has(k)?'szövetség':'semleges'}}).filter(x=>x.szomszed||x.viszony!=='semleges')}));
@@ -312,6 +339,7 @@ Energiaforrás: mindegyik +12% GDP-t és több férőhelyet ad; csak a terület�
 Szövetség: +7% GDP, de egy államnak legfeljebb 2 lehet. Ha a szövetségesedet megtámadják, "vedelmi_hivasok" jelenik meg: "defend" lépéssel a megtámadott felé segíted (katonai erőt adsz, veszteséget vállalsz), különben a szövetség megszűnik. A "defend" nem számít bele a 2 lépésbe.
 A háború népességet és GDP-t emészt fel, de területet és energiaforrást hozhat.
 Csak JSON-t válaszolj, más szöveg nélkül: {"acts":[{"from":0,"action":"war","to":1,"why":"rövid magyar indoklás, legfeljebb 12 szó"}]}
+Természeti csapások (áramszünet, napkitörés, mágneses vihar, porvihar, vulkán) visszavethetik a napelem-termelést, ezzel a GDP-t és a népességet. Most aktív: ${w.dis.map(x=>x.d.name).join(', ')||'nincs'}.
 Év: ${w.year}
 Államok: ${JSON.stringify(list)}`}
 async function council(){
@@ -343,6 +371,7 @@ function drawMap(w){
  for(let i=0;i<N;i++){const x=(i%W)*t,y=(i/W|0)*t,o=w.own[i],l=w.land[i];
   g.fillStyle=!l?'#14283d':o>=0?color(w.states[o]):l===2?'#55534c':'#35402f';g.fillRect(x,y,t+.6,t+.6);
   if(l===2){g.fillStyle='#0005';g.beginPath();g.moveTo(x+t*.2,y+t*.78);g.lineTo(x+t*.5,y+t*.25);g.lineTo(x+t*.8,y+t*.78);g.fill()}}
+ for(const x of w.dis){g.fillStyle=x.d.col;for(let i=0;i<N;i++)if(x.hit(i))g.fillRect((i%W)*t,(i/W|0)*t,t+.6,t+.6)}
  const fronts=[];g.strokeStyle='#fff';g.lineWidth=1.6;g.beginPath();
  for(let i=0;i<N;i++){const x=i%W,y=i/W|0,o=w.own[i];
   for(const[j,x1,y1,x2,y2]of[[x<W-1?i+1:-1,x+1,y,x+1,y+1],[y<H-1?i+W:-1,x,y+1,x+1,y+1]]){
@@ -352,6 +381,7 @@ function drawMap(w){
  g.strokeStyle='#ff3b30';g.lineWidth=2.2;g.beginPath();
  for(const[x,y]of fronts){const d=t*.28;g.moveTo(x-d,y-d);g.lineTo(x+d,y+d);g.moveTo(x+d,y-d);g.lineTo(x-d,y+d)}g.stroke();
  g.textAlign='center';g.lineJoin='round';
+ w.dis.forEach((x,n)=>{const local=x.d.r||x.d.band,px=local?(x.c%W+.5)*t:cw-(n+1)*t*2,py=local?((x.c/W|0)+.5)*t:t*1.6;g.font=`${Math.max(16,t*1.7)}px system-ui`;g.fillStyle='#fff';g.fillText(x.d.icon,Math.max(t,Math.min(cw-t,px)),Math.max(t*1.6,py))});
  if(w.v2)for(const i of w.res){const x=(i%W+.5)*t,y=((i/W|0)+.5)*t;g.font=`${Math.max(11,t*.9)}px system-ui`;g.lineWidth=3;g.strokeStyle='#000';g.strokeText('⚡',x,y+4);g.fillStyle='#ffd83d';g.fillText('⚡',x,y+4)}
  for(const s of w.alive()){const x=(s.cap%W+.5)*t,y=((s.cap/W|0)+.5)*t;g.font=`${Math.max(11,t)}px system-ui`;g.lineWidth=3;g.strokeStyle='#000';g.strokeText('★',x,y+4);g.fillStyle='#fff';g.fillText('★',x,y+4);
   if(cw>520&&s.tiles.length>8){g.font='600 11px system-ui';const n=s.name.split(' ')[0]+(w.m.id==='mix'?' · '+s.m.name:''),half=g.measureText(n).width/2+3,lx=Math.max(half,Math.min(cw-half,x)),ly=Math.min(cw*H/W-5,y+t+7);g.strokeText(n,lx,ly);g.fillText(n,lx,ly)}}
@@ -373,11 +403,11 @@ function render(){
  $('play').textContent=playing?'⏸ Szünet':'▶ Indítás';
  $('council').disabled=!sample||busy||pending>0;$('cancel').hidden=!busy;['play','step','reset'].forEach(id=>$(id).disabled=busy);
  $('council').textContent=`🏛️ Tanácsülés: ${w.m.name}-világ (+10 év)`;$('desc').textContent=w.m.desc;
- $('tiles').innerHTML=[['Év',w.year],['Élő ágensek',fmt(w.pop)],['Világ GDP (kredit/év)',fmt(w.gdp)],['Államok',alive.length],['Aktív háborúk',w.wars.length],['Leállított ágensek összesen',fmt(w.dead)]].map(([l,v])=>`<div class="tile"><span>${l}</span><b>${v}</b></div>`).join('');
+ $('tiles').innerHTML=[['Év',w.year],['Élő ágensek',fmt(w.pop)],['Világ GDP (kredit/év)',fmt(w.gdp)],['Államok',alive.length],['Aktív háborúk',w.wars.length],['Napelem-termelés',Math.round(w.worldSun()*100)+'%'],['Aktív csapások',w.dis.map(x=>x.d.icon).join(' ')||'–'],['Leállított ágensek összesen',fmt(w.dead)]].map(([l,v])=>`<div class="tile"><span>${l}</span><b>${v}</b></div>`).join('');
  drawMap(w);
  const f=$('filter').value;
  $('log').innerHTML=w.log.filter(e=>!f||e.type===f).slice(0,150).map(e=>`<div><i>${e.y}. év</i>${e.text}</div>`).join('')||'<p>Még nincs ilyen esemény.</p>';
- $('states').innerHTML='<tr><th>Állam</th><th>Modell</th><th>Népesség</th><th>GDP</th><th>GDP/fő</th><th>Terület</th><th>Technológia</th><th>Stabilitás</th><th>Cél (helyezés)</th><th>⚡</th></tr>'+alive.map(s=>`<tr><td>${dot(color(s))}${s.name}</td><td>${s.m.name}</td><td>${fmt(s.pop)}</td><td>${fmt(s.gdp)}</td><td>${(s.gdp/s.pop).toFixed(1)}</td><td>${s.tiles.length}</td><td>${s.tech.toFixed(2)}</td><td>${Math.round(Math.max(0,s.stab)*100)}%</td><td>${w.goal(s)[0]} (${w.rank(s)}.)</td><td>${w.energy(s)}</td></tr>`).join('');
+ $('states').innerHTML='<tr><th>Állam</th><th>Modell</th><th>Népesség</th><th>GDP</th><th>GDP/fő</th><th>Terület</th><th>Technológia</th><th>Stabilitás</th><th>Cél (helyezés)</th><th>⚡</th><th>Napelem</th></tr>'+alive.map(s=>`<tr><td>${dot(color(s))}${s.name}</td><td>${s.m.name}</td><td>${fmt(s.pop)}</td><td>${fmt(s.gdp)}</td><td>${(s.gdp/s.pop).toFixed(1)}</td><td>${s.tiles.length}</td><td>${s.tech.toFixed(2)}</td><td>${Math.round(Math.max(0,s.stab)*100)}%</td><td>${w.goal(s)[0]} (${w.rank(s)}.)</td><td>${w.energy(s)}</td><td>${Math.round(w.sunOf(s)*100)}%</td></tr>`).join('');
  $('wars').innerHTML=w.wars.map(x=>{const a=w.states[x.a],b=w.states[x.b];return`<div>⚔️ ${dot(color(a))}${a.name} – ${dot(color(b))}${b.name} · ${w.year-x.since} éve · veszteség: ${fmt(x.dead)}</div>`}).join('')||'<p>Most béke van.</p>';
  w.pruneOffers();
  $('offers').innerHTML=w.offers.map(o=>{const a=w.states[o.from],b=w.states[o.to];return`<div>${o.type==='ally'?'✉️ Szövetség':'✋ Béke'}: ${dot(color(a))}${a.name} → ${dot(color(b))}${b.name} · ${o.y}. év óta${o.why?` · „${esc(o.why)}”`:''}</div>`}).join('')+(w.pruneCalls(),w.calls.map(c=>`<div>🛡️ Védelmi hívás: ${w.states[c.victim].name} → ${w.states[c.ally].name} (támadó: ${w.states[c.foe].name})</div>`).join(''))||'<p>Nincs válaszra váró ajánlat.</p>';
@@ -405,6 +435,7 @@ function report(){
  return[`AI Világok – ${w.m.name}-világ, ${w.year}. év, mag: ${seed}, tanácsülések: ${w.orders.length}`,
  'Világok (népesség | GDP | államok | háborúk | veszteség):',...worlds.map(v=>`- ${v.m.name}: ${fmt(v.pop)} | ${fmt(v.gdp)} | ${v.alive().length} | ${v.wars.length} | ${fmt(v.dead)}${v.ai?' (Claude dönt)':''}`),
  'Államok:',...w.alive().map(s=>`- ${s.name} (${s.m.name}): népesség ${fmt(s.pop)}, GDP ${fmt(s.gdp)}, terület ${s.tiles.length}, cél: ${w.goal(s)[0]} (${w.rank(s)}.), energia ${w.energy(s)}, szövetség ${w.allyCount(s.id)}`),
+ `Napelem-termelés: ${Math.round(w.worldSun()*100)}%, aktív csapások: ${w.dis.map(x=>x.d.name).join(', ')||'nincs'}`,
  'Háborúk:',...w.wars.map(x=>`- ${n(x.a)} – ${n(x.b)}, ${w.year-x.since} éve`),
  'Függő ajánlatok:',...w.offers.map(o=>`- ${o.type}: ${n(o.from)} → ${n(o.to)}`),
  'Napló (legfrissebb elöl):',...w.log.filter(e=>w.ai?e.type==='war'||e.text.startsWith('🏛️'):true).slice(0,80).map(e=>`${e.y}. ${plain(e.text)}`)].join('\n')}
@@ -422,9 +453,9 @@ function loop(t){
  if(t-saved>3000){saved=t;save()}
  requestAnimationFrame(loop)}
 let saved=0;
-const state=()=>({seed,cur,playing,speed:$('speed').value,year:worlds[0].year+pending,orders:worlds.map(w=>w.orders)});
+const state=()=>({seed,chaos,cur,playing,speed:$('speed').value,year:worlds[0].year+pending,orders:worlds.map(w=>w.orders)});
 function save(){try{localStorage.setItem('ai-vilagok',JSON.stringify(state()))}catch(e){}}
-function start(d){if(!d||d.seed==null){try{d=JSON.parse(localStorage.getItem('ai-vilagok'))}catch(e){d=null}}d=d||{};cur=d.cur||0;if(d.playing===false)playing=false;if(d.speed)$('speed').value=d.speed;build(d.seed??2026,d.year||0,d.orders);requestAnimationFrame(loop)}
+function start(d){if(!d||d.seed==null){try{d=JSON.parse(localStorage.getItem('ai-vilagok'))}catch(e){d=null}}d=d||{};cur=d.cur||0;if(d.playing===false)playing=false;if(d.speed)$('speed').value=d.speed;build(d.seed??2026,d.year||0,d.orders,d.chaos??(d.seed!=null?d.year||0:0));requestAnimationFrame(loop)}
 window.claude?.hot?.snapshot(state);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 </script>
