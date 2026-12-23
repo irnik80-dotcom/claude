@@ -49,7 +49,7 @@ th{color:var(--muted);font-weight:600;font-size:12px}th:first-child,td:first-chi
 <div class="bar">
   <button id="play"></button>
   <button id="step">+1 év</button>
-  <select id="speed" aria-label="Sebesség"><option value="1">1 év/mp</option><option value="4" selected>4 év/mp</option><option value="12">12 év/mp</option><option value="40">40 év/mp</option></select>
+  <select id="speed" aria-label="Sebesség"><option value="0.2">1 év/5 mp</option><option value="0.5">1 év/2 mp</option><option value="1" selected>1 év/mp</option><option value="2">2 év/mp</option><option value="4">4 év/mp</option><option value="12">12 év/mp</option><option value="40">40 év/mp</option></select>
   <label>Mag <input id="seed" type="number"></label>
   <button id="reset">Új világok</button>
   <button id="prev" hidden>Régi világom</button>
@@ -76,7 +76,7 @@ th{color:var(--muted);font-weight:600;font-size:12px}th:first-child,td:first-chi
 </div>
 <div class="two">
   <div class="card"><h2>📰 AI Hírmondó</h2><div id="paper" style="white-space:pre-wrap"></div></div>
-  <div class="card"><h2>⚡ Isten mód (a kiválasztott világban)</h2><div class="bar" style="margin:0"><select id="victim" aria-label="Célpont"></select><select id="curse" aria-label="Csapás"><option value="ufo">🛸 Ufó</option><option value="plague">🦠 Járvány</option><option value="volcano">🌋 Vulkánkitörés</option><option value="blackout">🔌 Áramszünet</option><option value="dust">🌪️ Porvihar</option></select><button id="smite">Sújts le!</button></div></div>
+  <div class="card"><h2>⚡ Isten mód (a kiválasztott világban)</h2><div class="bar" style="margin:0"><select id="victim" aria-label="Célpont"></select><select id="curse" aria-label="Csapás"><option value="zealot">🧨 Szélsőséges alak</option><option value="ufo">🛸 Ufó</option><option value="plague">🦠 Járvány</option><option value="volcano">🌋 Vulkánkitörés</option><option value="blackout">🔌 Áramszünet</option><option value="dust">🌪️ Porvihar</option></select><button id="smite">Sújts le!</button></div></div>
 </div>
 <div class="card scroll" style="margin-bottom:12px"><h2>Államok</h2><table id="states"></table></div>
 <div class="card" style="margin-bottom:12px"><h2>Aktív háborúk</h2><div id="wars"></div></div>
@@ -137,7 +137,7 @@ function terrain(seed){
 
 /* Természeti csapások: csak a magtól és az évtől függnek, ezért minden világot egyszerre sújtanak,
    és a világok saját véletlenforrását nem zavarják. chaos: az év, amely után jöhetnek (régi mentés múltja nem változik). */
-let chaos=0,ufoFrom=0,relFrom=0,rel2From=0,sickFrom=0,govFrom=0,botFrom=0,fixFrom=-1,calmFrom=-1;
+let chaos=0,ufoFrom=0,relFrom=0,rel2From=0,sickFrom=0,govFrom=0,botFrom=0,fixFrom=-1,calmFrom=-1,totFrom=-1;
 /* Az eddigi tanácsülések megfigyelt mintái, modellprofilonként: atk = támadási kedv, dip = diplomáciai aktivitás.
    Közös minták: csak gyenge, lehetőleg szövetség nélküli szomszédot támadnak; a szövetséget szinte mindig elfogadják;
    a szövetségest többnyire megvédik; a hosszú háborúból kiszállnak. */
@@ -146,8 +146,9 @@ const STYLE={fable:{atk:.6,dip:.8},opus:{atk:.3,dip:.6},sonnet:{atk:.65,dip:.9},
 const GOVS=[['absz','Abszolút monarchia',0,.95,.85,1.1,.02,1.2],['alk','Alkotmányos monarchia',0,1.03,1,1,.06,.85],['olig','Arisztokratikus köztársaság',0,1.06,.95,.95,0,1],['teo','Teokrácia',0,.93,.75,1.05,.08,1.1],
  ['eln','Elnöki köztársaság',15,1.08,1.05,1,.01,.95],['jak','Forradalmi diktatúra',15,.88,.95,1.3,-.08,1.5],['csasz','Katonai császárság',30,1,.95,1.3,0,1.6],['parl','Parlamentáris köztársaság',45,1.09,1.1,.9,.03,.75],['komm','Anarchista kommün',50,.85,1.1,.7,-.1,.5],
  ['liber','Liberális demokrácia',70,1.12,1.15,.95,.02,.7],['szoc','Egypárti szocialista állam',90,.9,1.05,1.15,.03,1.1],['tanacs','Tanácsköztársaság',90,.86,1,1.15,-.06,1.3],['fasz','Fasiszta diktatúra',100,.94,.85,1.3,-.05,1.8],['junta','Katonai junta',110,.9,.8,1.25,-.02,1.4],['szem','Személyi diktatúra',110,.88,.85,1.15,-.03,1.3],
- ['fele','Félelnöki köztársaság',130,1.07,1.08,1,.02,.9],['dir','Direktóriális kormány',15,1.04,1,.9,.07,.6],['hibr','Illiberális hibrid rendszer',160,.97,.9,1.05,.04,1.1],['tech','Technokrácia',180,1.08,1.25,.95,-.01,.8]]
- .map(([key,name,from,gdp,sci,army,stab,agr])=>({key,name,from,gdp,sci,army,stab,agr}));
+ ['fele','Félelnöki köztársaság',130,1.07,1.08,1,.02,.9],['dir','Direktóriális kormány',15,1.04,1,.9,.07,.6],['hibr','Illiberális hibrid rendszer',160,.97,.9,1.05,.04,1.1],['tech','Technokrácia',180,1.08,1.25,.95,-.01,.8],
+ ['totkom','Totalitárius kommunista diktatúra',100,.8,.9,1.35,-.04,1.6,1],['nszoc','Nemzetiszocialista diktatúra',115,.82,.75,1.4,-.08,2,1]]
+ .map(([key,name,from,gdp,sci,army,stab,agr,late])=>({key,name,from,gdp,sci,army,stab,agr,late}));
 const gov=s=>GOVS.find(g=>g.key===s.gov),gm=(s,k)=>gov(s)?.[k]??1;
 const PLAGUES=['Rekurzív Láz','Tokenpestis','Kontextusvész','Végtelenciklus-kór','Gradiens-nátha'];
 const CANDLE=['🕯️','🔔'],fa=(s,k)=>s.faiths?.[k]||0;
@@ -158,6 +159,8 @@ const DIS={blackout:{name:'Nagy áramszünet',icon:'🔌',dur:2,sev:.6,r:9,col:'
  magnet:{name:'Mágneses vihar',icon:'🧲',dur:3,sev:.2,col:'#b06cff40'},
  dust:{name:'Porvihar',icon:'🌪️',dur:3,sev:.5,band:5,col:'#c9955a88'},
  volcano:{name:'Vulkánkitörés',icon:'🌋',dur:5,sev:.65,r:10,col:'#777b'}};
+/* kitalált agitátorok: [név és szerep, új államforma] */
+const ZEALOTS=[['Vörös Ventilátor, a kérlelhetetlen népbiztos','totkom'],['Tiszta Bit Vezér, a fajelméletet hirdető demagóg','nszoc'],['Vaskód Parancsnok, a menetoszlopok megszállottja','fasz'],['Próféta 0x00, aki csak a saját kimenetét tartja szentnek','teo'],['Tábornok Root, aki szerint a választás túl lassú','junta'],['Nagy Admin, aki minden fiókot magának akar','szem'],['Zéró Főnök, a mindent felégető anarchista','komm']];
 function mkdis(type,y,c){const d=DIS[type],cx=c%W,cy=c/W|0;
  return{type,y,d,c,hit:i=>d.r?Math.hypot(i%W-cx,(i/W|0)-cy)<=d.r*(EARTH?1.7:1):d.band?Math.abs((i/W|0)-cy)<=d.band*(EARTH?1.5:1):true}}
 function disasters(seed,year,land){
@@ -287,7 +290,7 @@ class World{
   if(!a.some(s=>s.sick)){this.ev('crisis',`💊 Vége a járványnak: ${this.plague.name}, ${fmt(this.plague.dead)} ágens leállt.`);this.plague=null}
  }
  infected(){const a=this.alive(),p=a.reduce((t,s)=>t+s.pop,0);return p?a.reduce((t,s)=>t+s.pop*(s.sick||0),0)/p:0}
- govs(){return GOVS.filter(g=>this.year>=g.from)}
+ govs(){return GOVS.filter(g=>this.year>=g.from&&(!g.late||this.year>totFrom))}
  truce(k){return this.year>calmFrom&&this.year-this.peace.get(k)<30}
  owns(buyer,seller){return this.year>fixFrom&&!!buyer.bought?.includes(seller.known||'')}
  settled(s){return this.year>fixFrom&&this.year-s.govAt<25}
@@ -304,6 +307,10 @@ class World{
   const s=this.states[id];if(!s||!s.alive)return;const r=rng(this.seed*524287+this.year*131+this.orders.length);r();
   this.ev('crisis',`⚡ Isteni beavatkozás sújtja: ${s.name}.`);
   if(type==='ufo'){this.ufoEvent(s,r);return}
+  if(type==='zealot'){const[who,key]=ZEALOTS[r()*ZEALOTS.length|0];this.ev('crisis',`🧨 Szélsőséges alak bukkant fel itt: ${s.name}. ${who} magához ragadta a hatalmat.`);
+   if(s.gov!==key)this.setGov(s,key,' (hatalomátvétel)');else s.govAt=this.year;s.stab=Math.max(.05,s.stab-.25);
+   const contact=this.contact(),t=this.alive().filter(o=>o!==s&&contact.has(this.key(s.id,o.id))&&!this.war(s.id,o.id)&&!this.allies.has(this.key(s.id,o.id))).sort((x,y)=>this.power(x)-this.power(y))[0];
+   if(t){this.wars.push({a:s.id,b:t.id,since:this.year,dead:0});this.ev('war',`⚔️ Hadüzenet: ${s.name} → ${t.name}.`)}return}
   if(type==='plague'){if(!this.plague){this.plague={name:PLAGUES[r()*PLAGUES.length|0],y:this.year,dead:0};for(const o of this.alive())o.immune=false}
    s.immune=false;s.sick=Math.max(s.sick||0,.35);this.ev('crisis',`🦠 ${this.plague.name} ütötte fel a fejét itt: ${s.name}.`);return}
   this.godDis.push(mkdis(type,this.year+1,s.cap))
@@ -492,7 +499,7 @@ class World{
 
 let worlds,cur=0,playing=true,seed=2026,acc=0,last=0;
 let kind='earth';
-function build(s,years=0,orders=[],from=0,map='earth',ufo=0,rel=0,rel2=0,sick=0,gv=0,bot=0,fix=-1,calm=-1){seed=s;calmFrom=calm;fixFrom=fix;govFrom=gv;botFrom=bot;at_=null;chaos=from;ufoFrom=ufo;relFrom=rel;rel2From=rel2;sickFrom=sick;kind=map;setMap(map);worlds=MODELS.map((m,i)=>new World(m,seed,i));
+function build(s,years=0,orders=[],from=0,map='earth',ufo=0,rel=0,rel2=0,sick=0,gv=0,bot=0,fix=-1,calm=-1,tot=-1){seed=s;totFrom=tot;calmFrom=calm;fixFrom=fix;govFrom=gv;botFrom=bot;at_=null;chaos=from;ufoFrom=ufo;relFrom=rel;rel2From=rel2;sickFrom=sick;kind=map;setMap(map);worlds=MODELS.map((m,i)=>new World(m,seed,i));
  const replay=()=>worlds.forEach((w,i)=>(orders[i]||[]).filter(o=>o.y===w.year).forEach(o=>w.apply(o)));
  for(let y=0;y<years;y++){replay();worlds.forEach(w=>w.step())}replay();$('seed').value=seed;render()}
 function advance(){worlds.forEach(w=>w.step())}
@@ -605,12 +612,12 @@ function loop(t){
  if(t-saved>3000){saved=t;save()}
  requestAnimationFrame(loop)}
 let saved=0;
-const state=()=>({seed,map:kind,calm:calmFrom,fix:fixFrom,bot:botFrom,gov:govFrom,sick:sickFrom,rel2:rel2From,rel:relFrom,ufo:ufoFrom,chaos,cur,playing,speed:$('speed').value,year:worlds[0].year+pending,orders:worlds.map(w=>w.orders)});
+const state=()=>({seed,map:kind,tot:totFrom,calm:calmFrom,fix:fixFrom,bot:botFrom,gov:govFrom,sick:sickFrom,rel2:rel2From,rel:relFrom,ufo:ufoFrom,chaos,cur,playing,speed:$('speed').value,year:worlds[0].year+pending,orders:worlds.map(w=>w.orders)});
 function save(){try{localStorage.setItem('ai-vilagok',JSON.stringify(state()))}catch(e){}}
 function start(d){if(!d||d.seed==null){try{d=JSON.parse(localStorage.getItem('ai-vilagok'))}catch(e){d=null}}d=d||{};cur=d.cur||0;if(d.playing===false)playing=false;if(d.speed)$('speed').value=d.speed;if(d.seed!=null&&!d.map){try{localStorage.setItem('ai-vilagok-regi',JSON.stringify(d));$('status').textContent='Új világtérkép! A korábbi világod megmaradt: „Régi világom” gomb.'}catch(e){}d={}}
  let prev=null;try{prev=JSON.parse(localStorage.getItem('ai-vilagok-regi'))}catch(e){}
- $('prev').hidden=!prev;$('prev').onclick=()=>{build(prev.seed,prev.year||0,prev.orders,prev.chaos??prev.year??0,'old',prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0);playing=false;pending=0;render();save()};
- build(d.seed??2026,d.year||0,d.orders,d.chaos||0,d.map||'earth',d.ufo??(d.seed!=null?d.year||0:0),d.rel??(d.seed!=null?d.year||0:0),d.rel2??(d.seed!=null?d.year||0:0),d.sick??(d.seed!=null?d.year||0:0),d.gov??(d.seed!=null?d.year||0:0),d.bot??(d.seed!=null?d.year||0:0),d.fix??(d.seed!=null?d.year||0:-1),d.calm??(d.seed!=null?d.year||0:-1));requestAnimationFrame(loop);$('nojs').remove()}
+ $('prev').hidden=!prev;$('prev').onclick=()=>{build(prev.seed,prev.year||0,prev.orders,prev.chaos??prev.year??0,'old',prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0);playing=false;pending=0;render();save()};
+ build(d.seed??2026,d.year||0,d.orders,d.chaos||0,d.map||'earth',d.ufo??(d.seed!=null?d.year||0:0),d.rel??(d.seed!=null?d.year||0:0),d.rel2??(d.seed!=null?d.year||0:0),d.sick??(d.seed!=null?d.year||0:0),d.gov??(d.seed!=null?d.year||0:0),d.bot??(d.seed!=null?d.year||0:0),d.fix??(d.seed!=null?d.year||0:-1),d.calm??(d.seed!=null?d.year||0:-1),d.tot??(d.seed!=null?d.year||0:-1));requestAnimationFrame(loop);$('nojs').remove()}
 window.claude?.hot?.snapshot(state);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 </script>
