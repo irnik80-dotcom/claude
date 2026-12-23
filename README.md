@@ -32,3 +32,7 @@ Igeragozás gyakorló négy nyelvre: 482 olasz és 306 spanyol ige (15 igeidő/m
 - `tools/ai-worker.js` + `wrangler.toml`: a Cloudflare Worker (AI-közvetítő), a GitHubról automatikusan települ.
 - `tools/engine-es.js`: a spanyol ragozó motor, igék és példamondatok; `tools/engine-slav.js`: az orosz és lengyel, `tools/engine-tr.js`: a török ragozó motor. Mindegyiket a `node tools/embed-engine.mjs` másolja a `coniuga.html`-be.
 - `tools/new-verbs.py`: a 2. bővítés igéi (adatok + mondatok); `tools/embed-data.mjs`: a `tools/*.txt` adatfájlokat másolja a `coniuga.html`-be.
+
+## AI Világok
+
+Böngészős világszimulátor AI-államokkal: https://irnik80-dotcom.github.io/claude/ai-vilagok/ (forrás: `docs/ai-vilagok/`).

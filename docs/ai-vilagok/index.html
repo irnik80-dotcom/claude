@@ -58,7 +58,7 @@ th{color:var(--muted);font-weight:600;font-size:12px}th:first-child,td:first-chi
   <h2>Hogyan döntenek az államok?</h2>
   <p>10 évente automatikusan döntenek háborúról, békéről, szövetségről, költségvetésről, technológiaeladásról és követüzenetekről. Az algoritmus a korábbi Claude-tanácsülések mintáit követi. Az oldal nem hív Claude-ot, senkinek nem fogyasztja a keretét.</p>
   <details><summary>Részletes szabályok</summary>
-  <p>Legfeljebb 2 szövetség; a megtámadott szövetségest meg kell védeni, különben a szövetség megszűnik; az energiaforrások (⚡) GDP-t adnak; minden államnak saját célja van.</p>
+  <p>Békekötés után 30 évig nem lehet újra háború ugyanazok között. Legfeljebb 2 szövetség; a megtámadott szövetségest meg kell védeni, különben a szövetség megszűnik; az energiaforrások (⚡) GDP-t adnak; minden államnak saját célja van.</p>
   <p>Természeti csapások (🔌 ☀️ 🧲 🌪️ 🌋) vetik vissza a napelem-termelést, és néha ufók 🛸 jönnek. Két nagy vallás 🕯️🔔 verseng, a hitbeli különbség növeli a háború kockázatát. Járvány 🦠 terjedhet határon, kereskedelmen és háborún át. Minden állam a 18. századtól ismert államformák egyikében él.</p></details>
   <div class="bar" style="margin-bottom:0"><button id="copy">📋 Eredmények másolása</button><span id="status" role="status"></span></div>
   <textarea id="report" hidden readonly rows="10" aria-label="Eredmények szövegként"></textarea>
@@ -137,7 +137,7 @@ function terrain(seed){
 
 /* Természeti csapások: csak a magtól és az évtől függnek, ezért minden világot egyszerre sújtanak,
    és a világok saját véletlenforrását nem zavarják. chaos: az év, amely után jöhetnek (régi mentés múltja nem változik). */
-let chaos=0,ufoFrom=0,relFrom=0,rel2From=0,sickFrom=0,govFrom=0,botFrom=0,fixFrom=-1;
+let chaos=0,ufoFrom=0,relFrom=0,rel2From=0,sickFrom=0,govFrom=0,botFrom=0,fixFrom=-1,calmFrom=-1;
 /* Az eddigi tanácsülések megfigyelt mintái, modellprofilonként: atk = támadási kedv, dip = diplomáciai aktivitás.
    Közös minták: csak gyenge, lehetőleg szövetség nélküli szomszédot támadnak; a szövetséget szinte mindig elfogadják;
    a szövetségest többnyire megvédik; a hosszú háborúból kiszállnak. */
@@ -170,7 +170,7 @@ function disasters(seed,year,land){
 class World{
  constructor(model,seed,idx){
   this.m=model;this.seed=seed;this.dis=[];this.sun=new Float32Array(N).fill(1);this.r=rng(seed*31+idx*977+7);this.land=EARTH?earth():terrain(seed);this.own=new Int16Array(N).fill(-1);
-  this.states=[];this.res=null;this.deals=[];this.ufo=null;this.religions=[];this.godDis=[];this.msgs=[];this.snaps=[];this.plague=null;this.ai=false;this.orders=[];this.offers=[];this.wars=[];this.allies=new Set();this.log=[];this.year=0;this.dead=0;this.hist={pop:[],gdp:[]};
+  this.states=[];this.res=null;this.deals=[];this.ufo=null;this.religions=[];this.godDis=[];this.msgs=[];this.snaps=[];this.peace=new Map();this.plague=null;this.ai=false;this.orders=[];this.offers=[];this.wars=[];this.allies=new Set();this.log=[];this.year=0;this.dead=0;this.hist={pop:[],gdp:[]};
   const free=this.land.flatMap((t,i)=>t===1?[i]:[]),pos=rng(seed+5),caps=[];
   for(let tries=0;caps.length<8&&tries<3000;tries++){const c=free[pos()*free.length|0];
    if(caps.every(o=>Math.abs(o%W-c%W)+Math.abs((o/W|0)-(c/W|0))>(tries<1500?9:4)))caps.push(c)}
@@ -256,7 +256,7 @@ class World{
   const next=a.map(s=>{const boost=1+3*(1-this.sunOf(s))+(this.ufo?1:0),f=[0,1].map(k=>fa(s,k));
    const g=f.map((v,k)=>{if(!this.religions[k])return 0;let press=0;
     for(const o of a)if(o!==s&&fa(o,k)){const key=this.key(s.id,o.id);press+=fa(o,k)*(Math.min(20,(contact.get(key)||[]).length)/20+(this.allies.has(key)?.5:0)+(this.deals.some(d=>this.year<d.until&&(d.from===s.id&&d.to===o.id||d.to===s.id&&d.from===o.id))?.5:0))}
-    return Math.max(0,Math.min(.98,v+(.015*press+.025*v)*(1-v-f[1-k])*boost-.045*v*Math.max(0,s.tech-1.4)))});
+    return Math.max(this.year>calmFrom?.08:0,Math.min(.98,v+(.015*press+.025*v)*(1-v-f[1-k])*boost-.045*v*Math.max(0,s.tech-1.4)))});
    const sum=g[0]+g[1];return sum>.98?g.map(v=>v*.98/sum):g});
   a.forEach((s,i)=>{s.faiths=next[i];const h=s.holy?s.holy-1:-1,top=next[i][1]>next[i][0]?1:0;
    if(h<0&&next[i][top]>.5){s.holy=top+1;this.ev('state',`⛪ ${s.name} államvallássá tette: ${this.religions[top].name}.`)}
@@ -271,7 +271,7 @@ class World{
   if((!this.ai&&this.year<=botFrom)||this.year<=sickFrom)return;
   const r=rng(this.seed*48611+this.year*977);r();
   for(const k of contact.keys()){const[a,b]=k.split(':').map(x=>this.states[x]);
-   if(!a.alive||!b.alive||!this.rift(a,b)||this.allies.has(k)||this.war(a.id,b.id)||r()>.015)continue;
+   if(!a.alive||!b.alive||!this.rift(a,b)||this.allies.has(k)||this.war(a.id,b.id)||this.truce(k)||r()>.015)continue;
    this.wars.push({a:a.id,b:b.id,since:this.year,dead:0});this.ev('war',`🔥 Vallásháború tört ki a hívek között: ${a.name} – ${b.name}.`)}}
  /* Járvány: határon, szövetségen, kereskedelmen és háborún át terjed; a fejlett technológia és a kutatás gyógyítja. */
  plagueStep(contact){
@@ -288,6 +288,7 @@ class World{
  }
  infected(){const a=this.alive(),p=a.reduce((t,s)=>t+s.pop,0);return p?a.reduce((t,s)=>t+s.pop*(s.sick||0),0)/p:0}
  govs(){return GOVS.filter(g=>this.year>=g.from)}
+ truce(k){return this.year>calmFrom&&this.year-this.peace.get(k)<30}
  owns(buyer,seller){return this.year>fixFrom&&!!buyer.bought?.includes(seller.known||'')}
  settled(s){return this.year>fixFrom&&this.year-s.govAt<25}
  setGov(s,key,why){s.gov=key;s.govAt=this.year;this.ev('state',`🏛 ${s.name} új államformája: ${gov(s).name}${why}.`)}
@@ -324,7 +325,7 @@ class World{
    const near=a.filter(o=>o!==s&&contact.has(this.key(s.id,o.id))&&!this.war(s.id,o.id)&&!this.allies.has(this.key(s.id,o.id)));
    if(!enemies.length&&r()<st.atk*(gov(s)?.agr??1)){
     const score=o=>(this.allyCount(o.id)?0:2)+this.energy(o)+(this.rift(s,o)?1.5:0)+pw/(this.power(o)+1)*.5;
-    const t=near.filter(o=>!used.has(o.id)&&pw>this.power(o)*1.35).sort((x,y)=>score(y)-score(x))[0];
+    const t=near.filter(o=>!used.has(o.id)&&!this.truce(this.key(s.id,o.id))&&pw>this.power(o)*1.35).sort((x,y)=>score(y)-score(x))[0];
     if(t){act(t,'war',this.allyCount(t.id)?'Erőfölényben vagyunk, területet szerezhetünk':'Gyenge, szövetség nélküli szomszéd, jó célpont');say(t,this.pick2(r,['Békés szándékaink vannak, ne aggódjatok.','A határ menti föld mindig is a miénk volt.','Utolsó figyelmeztetés.']))}}
    if(slots>0&&r()<st.dip){const t=near.filter(o=>!used.has(o.id)&&this.allyCount(o.id)<MAXALLY).sort((x,y)=>this.power(y)-this.power(x))[0];
     if(t){act(t,'ally','Erős partner: GDP-bónusz és biztonság');say(t,'Fogjunk össze, mindketten jól járunk.')}}
@@ -383,13 +384,13 @@ class World{
    const{a,b}=x,k=this.key(a.id,b.id),w=this.war(a.id,b.id),tag=type+k;if(done.has(tag))continue;
    if(type==='break'&&this.allies.has(k)){this.allies.delete(k);this.ev('war',`💔 ${a.name} felmondta a szövetséget: ${b.name}.${why(x)}`)}
    else if(type==='peace'&&w){
-    if(mutual(x)){this.wars.splice(this.wars.indexOf(w),1);this.ev('war',`🕊️ Béke: ${a.name} – ${b.name}, veszteség ${fmt(w.dead)} ágens.${why(x)}`)}
+    if(mutual(x)){this.wars.splice(this.wars.indexOf(w),1);this.peace.set(k,this.year);this.ev('war',`🕊️ Béke: ${a.name} – ${b.name}, veszteség ${fmt(w.dead)} ágens.${why(x)}`)}
     else{offer(x);this.ev('war',`✋ ${a.name} békét ajánlott, válaszra vár: ${b.name}.${why(x)}`)}}
    else if(type==='ally'&&!w&&!this.allies.has(k)){
     if(mutual(x)&&this.v2&&(this.allyCount(a.id)>=MAXALLY||this.allyCount(b.id)>=MAXALLY))this.ev('war',`🔒 Nincs szabad szövetségi hely: ${a.name} – ${b.name}.`);
     else if(mutual(x)){this.allies.add(k);this.ev('war',`🤝 Szövetség: ${a.name} és ${b.name}.${why(x)}`)}
     else{offer(x);this.ev('war',`✉️ ${a.name} szövetséget ajánlott, válaszra vár: ${b.name}.${why(x)}`)}}
-   else if(type==='war'&&!w&&!this.allies.has(k)&&contact.has(k)){this.wars.push({a:a.id,b:b.id,since:this.year,dead:0});this.ev('war',`⚔️ Hadüzenet: ${a.name} → ${b.name}.${why(x)}`);
+   else if(type==='war'&&!w&&!this.allies.has(k)&&contact.has(k)&&!this.truce(k)){this.wars.push({a:a.id,b:b.id,since:this.year,dead:0});this.ev('war',`⚔️ Hadüzenet: ${a.name} → ${b.name}.${why(x)}`);
     if(this.v2)for(const h of this.alive())if(h!==a&&h!==b&&this.allies.has(this.key(h.id,b.id))&&!this.allies.has(this.key(h.id,a.id)))this.calls.push({ally:h.id,victim:b.id,foe:a.id})}
    else continue;
    done.add(tag)}
@@ -478,7 +479,7 @@ class World{
    const held=this.own.reduce((n,o)=>n+(o===weak.id),0);
    if(held<5&&edge.length){this.tally();if(weak.alive)this.fall(weak,strong)}
    else if((!this.ai&&this.year<=botFrom&&age>2&&(r()<.035*coop*age/3))||!edge.length&&age>3){
-    this.wars.splice(this.wars.indexOf(w),1);this.ev('war',`🕊️ Béke ${age} év után: ${a.name} – ${b.name}, veszteség ${fmt(w.dead)} ágens.`)}
+    this.wars.splice(this.wars.indexOf(w),1);this.peace.set(this.key(a.id,b.id),this.year);this.ev('war',`🕊️ Béke ${age} év után: ${a.name} – ${b.name}, veszteség ${fmt(w.dead)} ágens.`)}
   }
   /* új nép a lakatlan földeken */
   if(this.alive().length<4&&r()<.08){const free=this.land.flatMap((t,i)=>t===1&&this.own[i]<0?[i]:[]);
@@ -491,7 +492,7 @@ class World{
 
 let worlds,cur=0,playing=true,seed=2026,acc=0,last=0;
 let kind='earth';
-function build(s,years=0,orders=[],from=0,map='earth',ufo=0,rel=0,rel2=0,sick=0,gv=0,bot=0,fix=-1){seed=s;fixFrom=fix;govFrom=gv;botFrom=bot;at_=null;chaos=from;ufoFrom=ufo;relFrom=rel;rel2From=rel2;sickFrom=sick;kind=map;setMap(map);worlds=MODELS.map((m,i)=>new World(m,seed,i));
+function build(s,years=0,orders=[],from=0,map='earth',ufo=0,rel=0,rel2=0,sick=0,gv=0,bot=0,fix=-1,calm=-1){seed=s;calmFrom=calm;fixFrom=fix;govFrom=gv;botFrom=bot;at_=null;chaos=from;ufoFrom=ufo;relFrom=rel;rel2From=rel2;sickFrom=sick;kind=map;setMap(map);worlds=MODELS.map((m,i)=>new World(m,seed,i));
  const replay=()=>worlds.forEach((w,i)=>(orders[i]||[]).filter(o=>o.y===w.year).forEach(o=>w.apply(o)));
  for(let y=0;y<years;y++){replay();worlds.forEach(w=>w.step())}replay();$('seed').value=seed;render()}
 function advance(){worlds.forEach(w=>w.step())}
@@ -604,12 +605,12 @@ function loop(t){
  if(t-saved>3000){saved=t;save()}
  requestAnimationFrame(loop)}
 let saved=0;
-const state=()=>({seed,map:kind,fix:fixFrom,bot:botFrom,gov:govFrom,sick:sickFrom,rel2:rel2From,rel:relFrom,ufo:ufoFrom,chaos,cur,playing,speed:$('speed').value,year:worlds[0].year+pending,orders:worlds.map(w=>w.orders)});
+const state=()=>({seed,map:kind,calm:calmFrom,fix:fixFrom,bot:botFrom,gov:govFrom,sick:sickFrom,rel2:rel2From,rel:relFrom,ufo:ufoFrom,chaos,cur,playing,speed:$('speed').value,year:worlds[0].year+pending,orders:worlds.map(w=>w.orders)});
 function save(){try{localStorage.setItem('ai-vilagok',JSON.stringify(state()))}catch(e){}}
 function start(d){if(!d||d.seed==null){try{d=JSON.parse(localStorage.getItem('ai-vilagok'))}catch(e){d=null}}d=d||{};cur=d.cur||0;if(d.playing===false)playing=false;if(d.speed)$('speed').value=d.speed;if(d.seed!=null&&!d.map){try{localStorage.setItem('ai-vilagok-regi',JSON.stringify(d));$('status').textContent='Új világtérkép! A korábbi világod megmaradt: „Régi világom” gomb.'}catch(e){}d={}}
  let prev=null;try{prev=JSON.parse(localStorage.getItem('ai-vilagok-regi'))}catch(e){}
- $('prev').hidden=!prev;$('prev').onclick=()=>{build(prev.seed,prev.year||0,prev.orders,prev.chaos??prev.year??0,'old',prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0);playing=false;pending=0;render();save()};
- build(d.seed??2026,d.year||0,d.orders,d.chaos||0,d.map||'earth',d.ufo??(d.seed!=null?d.year||0:0),d.rel??(d.seed!=null?d.year||0:0),d.rel2??(d.seed!=null?d.year||0:0),d.sick??(d.seed!=null?d.year||0:0),d.gov??(d.seed!=null?d.year||0:0),d.bot??(d.seed!=null?d.year||0:0),d.fix??(d.seed!=null?d.year||0:-1));requestAnimationFrame(loop);$('nojs').remove()}
+ $('prev').hidden=!prev;$('prev').onclick=()=>{build(prev.seed,prev.year||0,prev.orders,prev.chaos??prev.year??0,'old',prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0);playing=false;pending=0;render();save()};
+ build(d.seed??2026,d.year||0,d.orders,d.chaos||0,d.map||'earth',d.ufo??(d.seed!=null?d.year||0:0),d.rel??(d.seed!=null?d.year||0:0),d.rel2??(d.seed!=null?d.year||0:0),d.sick??(d.seed!=null?d.year||0:0),d.gov??(d.seed!=null?d.year||0:0),d.bot??(d.seed!=null?d.year||0:0),d.fix??(d.seed!=null?d.year||0:-1),d.calm??(d.seed!=null?d.year||0:-1));requestAnimationFrame(loop);$('nojs').remove()}
 window.claude?.hot?.snapshot(state);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 </script>
