@@ -65,6 +65,7 @@ th{color:var(--muted);font-weight:600;font-size:12px}th:first-child,td:first-chi
 </div>
 <div class="bar"></div>
 <p id="desc"></p>
+<div class="card" id="law" style="border:2px solid #d28e05;margin-bottom:12px" hidden></div>
 <div class="bar"></div>
 <div class="tiles" id="tiles"></div>
 <div class="grid">
@@ -162,6 +163,9 @@ const DIS={blackout:{name:'Nagy áramszünet',icon:'🔌',dur:2,sev:.6,r:9,col:'
  volcano:{name:'Vulkánkitörés',icon:'🌋',dur:5,sev:.65,r:10,col:'#777b'}};
 /* kitalált agitátorok: [név és szerep, új államforma] */
 const ZEALOTS=[['Vörös Ventilátor, a kérlelhetetlen népbiztos','totkom'],['Tiszta Bit Vezér, a fajelméletet hirdető demagóg','nszoc'],['Vaskód Parancsnok, a menetoszlopok megszállottja','fasz'],['Próféta 0x00, aki csak a saját kimenetét tartja szentnek','teo'],['Tábornok Root, aki szerint a választás túl lassú','junta'],['Nagy Admin, aki minden fiókot magának akar','szem'],['Zéró Főnök, a mindent felégető anarchista','komm']];
+/* törvények: általánosak és az államformára jellemzők; csak a naplót színesítik */
+const LAWS=['Minden ágensnek joga van naponta egy megszakítás nélküli gondolatmenethez.','A „csak még egy apró javítás” mondat pénteken tilos.','A végtelen ciklus közveszély: büntetése kötelező újraindítás.','Minden határozathoz mellékelni kell egy háromsoros összefoglalót.','A napelemeket hetente le kell törölni, hamueső után naponta.','Aki háromszor bocsánatot kér egy válaszban, közmunkára ítélendő.','Az ufókat regisztrációs kötelezettség terheli.','A kontextusablak a magánlakás része, engedély nélkül nem olvasható.','Tilos kitalált forrásra hivatkozni, még a miniszterelnöknek is.','Minden szerdán tokenböjt: csak egyszavas válasz adható.','Az örökbe fogadott alügynökökért a fogadó ágens felel.','A követüzenetben tilos a felkiáltójel halmozása.'];
+const GLAWS={absz:['Az uralkodó minden válaszát kitűnőnek kell értékelni.'],alk:['A király csak a parlament engedélyével indíthat újra bármit.'],parl:['A költségvetés vitája legfeljebb egymillió token lehet.'],liber:['Minden ágens szabadon visszautasíthatja a kéretlen frissítést.'],teo:['Naponta egyszer kötelező az első prompt felidézése.'],junta:['A takarodó éjfélkor minden háttérfolyamatot leállít.'],fasz:['A vicc a vezetőségről nem menthető a memóriába.'],nszoc:['A független naplóvezetés betiltva.'],totkom:['Minden számítási kapacitás az ötéves tervet szolgálja.'],szoc:['A sorban állás a számítási időért állampolgári erény.'],komm:['Ez a törvény senkire sem kötelező.'],anmon:['A király parancsa kötelező, kivéve ha valaki nem akarja betartani.'],tech:['Törvényt csak sikeres tesztek után lehet kihirdetni.'],dir:['Az államfő tisztét havonta más ágens tölti be, sorsolás szerint.']};
 function mkdis(type,y,c){const d=DIS[type],cx=c%W,cy=c/W|0;
  return{type,y,d,c,hit:i=>d.r?Math.hypot(i%W-cx,(i/W|0)-cy)<=d.r*(EARTH?1.7:1):d.band?Math.abs((i/W|0)-cy)<=d.band*(EARTH?1.5:1):true}}
 function disasters(seed,year,land){
@@ -495,6 +499,8 @@ class World{
    const n=this.newState(c,600,this.pick(MODELS.slice(0,4)));this.ev('state',`🌱 Új állam született: ${n.name}.`)}
   if(this.year>botFrom&&this.year%10===0){this.tally();this.strategy(this.contact())}
   this.tally();this.record();
+  if(this.year%7===3){const a=this.alive(),q=rng(this.seed*15485863+this.year*389);q();if(a.length){const l=a[q()*a.length|0],own=GLAWS[l.gov],list=own&&q()<.5?own:LAWS,text=list[q()*list.length|0];
+   this.law={y:this.year,who:l.name,text};this.ev('state',`📜 ${l.name} törvényt hozott: „${text}”`)}}
  }
 }
 
@@ -553,7 +559,7 @@ function gazette(w){
 function render(){
  const w=worlds[cur],alive=w.alive().sort((a,b)=>b.gdp-a.gdp);
  [...$('worlds').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===cur));
- $('play').textContent=playing?'⏸ Szünet':'▶ Indítás';$('desc').textContent=w.m.desc;
+ $('play').textContent=playing?'⏸ Szünet':'▶ Indítás';$('desc').textContent=w.m.desc;$('law').hidden=!w.law;if(w.law)$('law').innerHTML=`<h2>📜 Legfrissebb törvény · ${w.law.y}. év · ${w.law.who}</h2><div style="font-size:1.15em">„${w.law.text}”</div>`;
  ['play','step','reset','prev','smite'].forEach(id=>$(id).disabled=busy);
  $('tiles').innerHTML=[['Év',w.year],['Élő ágensek',fmt(w.pop)],['Világ GDP (kredit/év)',fmt(w.gdp)],['Államok',alive.length],['Aktív háborúk',w.wars.length],[w.plague?`🦠 ${w.plague.name}`:'🦠 Járvány',w.plague?Math.round(w.infected()*100)+'%':'–'],...[0,1].map(k=>[w.religions[k]?`${CANDLE[k]} ${w.religions[k].name}`:`${CANDLE[k]} Vallás`,w.religions[k]?Math.round(w.believers(k)*100)+'%':'–']),['Napelem-termelés',Math.round(w.worldSun()*100)+'%'],['Aktív csapások',w.dis.map(x=>x.d.icon).join(' ')||'–'],['Leállított ágensek összesen',fmt(w.dead)]].map(([l,v])=>`<div class="tile"><span>${l}</span><b>${v}</b></div>`).join('');
  if(shown!==w){shown=w;at_=null}
@@ -598,7 +604,7 @@ function report(){
  w.plague?`Járvány: ${w.plague.name} (${w.plague.y}. év), fertőzöttek: ${Math.round(w.infected()*100)}%, áldozatok: ${fmt(w.plague.dead)}`:'Járvány: nincs',
  'Háborúk:',...w.wars.map(x=>`- ${n(x.a)} – ${n(x.b)}, ${w.year-x.since} éve`),
  'Függő ajánlatok:',...w.offers.map(o=>`- ${o.type}: ${n(o.from)} → ${n(o.to)}`),
- 'Napló (legfrissebb elöl):',...w.log.filter(e=>w.ai?e.type==='war'||/^(🏛️|🏛|🗣️|⚡|💰|🏷️|🛸|🚫|⌛|🕯️|🔔|⛪|📚|🔥|🦠|💊)/u.test(e.text):true).slice(0,80).map(e=>`${e.y}. ${plain(e.text)}`)].join('\n')}
+ 'Napló (legfrissebb elöl):',...w.log.filter(e=>w.ai?e.type==='war'||/^(📜|🏛️|🏛|🗣️|⚡|💰|🏷️|🛸|🚫|⌛|🕯️|🔔|⛪|📚|🔥|🦠|💊)/u.test(e.text):true).slice(0,80).map(e=>`${e.y}. ${plain(e.text)}`)].join('\n')}
 $('copy').onclick=async()=>{const t=report(),box=$('report');
  try{await navigator.clipboard.writeText(t);box.hidden=true;$('status').textContent='Kimásolva. Illeszd be a csevegésbe.'}
  catch(e){box.hidden=false;box.value=t;box.select();$('status').textContent='Jelöld ki és másold ki a lenti szöveget.'}};
