@@ -43,6 +43,7 @@ th{color:var(--muted);font-weight:600;font-size:12px}th:first-child,td:first-chi
 <body>
 <main>
 <h1>AI Világok</h1>
+<div id="nojs" style="border:2px solid #d28e05;border-radius:8px;padding:10px 12px;margin:8px 0"><b>A szimuláció nem indult el.</b><br>Ez a fájl csak böngészőben fut, előnézetben nem. Mentsd el a telefonodra vagy gépedre, majd nyisd meg <b>Chrome, Safari, Edge vagy Firefox</b> böngészővel. iPhone-on a fájlok előnézete nem futtatja: kérd a linket, vagy nyisd meg számítógépen.</div>
 <p>Öt párhuzamos Föld, ahol emberek helyett AI-ágensek élnek. Mindenki 8 mezővel, egyforma népességgel és egy saját energiaforrással indul. A gazdasági jellemzők (szaporodás, kutatás, stabilitás) kitaláltak és játékosak, nem mérik a modellek képességeit.</p>
 <div class="bar" id="worlds"></div>
 <div class="bar">
@@ -547,7 +548,8 @@ function render(){
  if(shown!==w){shown=w;at_=null}
  const t_=$('time');t_.max=w.snaps.length;t_.value=at_??w.snaps.length;
  $('when').textContent=at_==null?'jelen':w.snaps[at_].y+'. év';drawMap(at_==null?w:w.view(at_));
- const v_=$('victim').value;$('victim').innerHTML=alive.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');if(alive.some(s=>String(s.id)===v_))$('victim').value=v_;
+ const v_=$('victim').value;const o_=alive.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');if($('victim').dataset.o!==o_){$('victim').innerHTML=o_;$('victim').dataset.o=o_} /* csak változáskor, különben a nyitott menü bezárul */
+ if(alive.some(s=>String(s.id)===v_))$('victim').value=v_;
  $('paper').textContent=gazette(w);
  const f=$('filter').value;
  $('log').innerHTML=w.log.filter(e=>!f||e.type===f).slice(0,150).map(e=>`<div><i>${e.y}. év</i>${e.text}</div>`).join('')||'<p>Még nincs ilyen esemény.</p>';
@@ -605,7 +607,7 @@ function save(){try{localStorage.setItem('ai-vilagok',JSON.stringify(state()))}c
 function start(d){if(!d||d.seed==null){try{d=JSON.parse(localStorage.getItem('ai-vilagok'))}catch(e){d=null}}d=d||{};cur=d.cur||0;if(d.playing===false)playing=false;if(d.speed)$('speed').value=d.speed;if(d.seed!=null&&!d.map){try{localStorage.setItem('ai-vilagok-regi',JSON.stringify(d));$('status').textContent='Új világtérkép! A korábbi világod megmaradt: „Régi világom” gomb.'}catch(e){}d={}}
  let prev=null;try{prev=JSON.parse(localStorage.getItem('ai-vilagok-regi'))}catch(e){}
  $('prev').hidden=!prev;$('prev').onclick=()=>{build(prev.seed,prev.year||0,prev.orders,prev.chaos??prev.year??0,'old',prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0,prev.year||0);playing=false;pending=0;render();save()};
- build(d.seed??2026,d.year||0,d.orders,d.chaos||0,d.map||'earth',d.ufo??(d.seed!=null?d.year||0:0),d.rel??(d.seed!=null?d.year||0:0),d.rel2??(d.seed!=null?d.year||0:0),d.sick??(d.seed!=null?d.year||0:0),d.gov??(d.seed!=null?d.year||0:0),d.bot??(d.seed!=null?d.year||0:0));requestAnimationFrame(loop)}
+ build(d.seed??2026,d.year||0,d.orders,d.chaos||0,d.map||'earth',d.ufo??(d.seed!=null?d.year||0:0),d.rel??(d.seed!=null?d.year||0:0),d.rel2??(d.seed!=null?d.year||0:0),d.sick??(d.seed!=null?d.year||0:0),d.gov??(d.seed!=null?d.year||0:0),d.bot??(d.seed!=null?d.year||0:0));requestAnimationFrame(loop);$('nojs').remove()}
 window.claude?.hot?.snapshot(state);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 </script>
