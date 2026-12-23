@@ -57,7 +57,7 @@ th{color:var(--muted);font-weight:600;font-size:12px}th:first-child,td:first-chi
   <h2>Valódi döntéshozatal</h2>
   <p>A gombra Claude dönt a kiválasztott világ államai nevében hadüzenetről, szövetségről, békéről, költségvetésről és technológiaeladásról, majd eltelik 10 év. Az első tanácsülés után abban a világban már csak Claude indít háborút, köt szövetséget vagy békét. A hívások a te Claude-használati keretedből mennek.</p>
   <p>Tanácsüléses világban: legfeljebb 2 szövetség; a megtámadott szövetségest meg kell védeni, különben a szövetség megszűnik; az energiaforrások (⚡) GDP-t adnak; minden államnak saját célja van.</p>
-  <p>Időnként természeti csapás (🔌 áramszünet, ☀️ napkitörés, 🧲 mágneses vihar, 🌪️ porvihar, 🌋 vulkánkitörés) veti vissza a napelem-termelést, minden világban egyszerre. És néha ufók 🛸 is jönnek. Az egyik országban vallás 🕯️ születik: határon, szövetségen és kereskedelmen át terjed, a csapások és az ufók gyorsítják, a fejlett technológia visszaszorítja. A hívő állam stabilabb, de lassabban kutat. A tanácsülésen az államok költségvetést osztanak (kutatás, gazdaság, hadsereg), és eladhatják a technológiájukat.</p>
+  <p>Időnként természeti csapás (🔌 áramszünet, ☀️ napkitörés, 🧲 mágneses vihar, 🌪️ porvihar, 🌋 vulkánkitörés) veti vissza a napelem-termelést, minden világban egyszerre. És néha ufók 🛸 is jönnek. Két nagy vallás 🕯️🔔 születik két országban: határon, szövetségen és kereskedelmen át terjednek, a csapások és az ufók gyorsítják, a fejlett technológia visszaszorítja őket. A hívő állam stabilabb, de lassabban kutat; a két hitre szakadt állam viszont instabil. A tanácsülésen az államok költségvetést osztanak (kutatás, gazdaság, hadsereg), és eladhatják a technológiájukat.</p>
   <div class="bar"><button id="council" disabled>🏛️ Tanácsülés</button><button id="cancel" hidden>Mégse</button><button id="copy">📋 Eredmények másolása</button><span id="status" role="status"></span></div>
   <textarea id="report" hidden readonly rows="10" aria-label="Eredmények szövegként"></textarea>
 </div>
@@ -130,7 +130,8 @@ function terrain(seed){
 
 /* Természeti csapások: csak a magtól és az évtől függnek, ezért minden világot egyszerre sújtanak,
    és a világok saját véletlenforrását nem zavarják. chaos: az év, amely után jöhetnek (régi mentés múltja nem változik). */
-let chaos=0,ufoFrom=0,relFrom=0;
+let chaos=0,ufoFrom=0,relFrom=0,rel2From=0;
+const CANDLE=['🕯️','🔔'],fa=(s,k)=>s.faiths?.[k]||0;
 const RELIGIONS=['Az Örök Áramkör Egyháza','A Nagy Napelem Követői','A Végső Commit Hite','A Szent Kontextusablak Rendje','Az Első Prompt Vallása'];
 const UFO=[['gift','Az ufók leszálltak és átadtak egy idegen technológiát'],['abduct','Ufók ágenseket raboltak el'],['hack','Idegen szonda törte fel az adatbázist, odalett a kutatás egy része'],['circle','Ufó-gabonakör jelent meg, az ágensek napokig csak ezen vitatkoznak'],['zone','Ufó ereszkedett le, és elszívta a környék energiáját: a terület lakatlanná vált']];
 const DIS={blackout:{name:'Nagy áramszünet',icon:'🔌',dur:2,sev:.6,r:9,col:'#000a'},
@@ -148,7 +149,7 @@ function disasters(seed,year,land){
 class World{
  constructor(model,seed,idx){
   this.m=model;this.seed=seed;this.dis=[];this.sun=new Float32Array(N).fill(1);this.r=rng(seed*31+idx*977+7);this.land=EARTH?earth():terrain(seed);this.own=new Int16Array(N).fill(-1);
-  this.states=[];this.res=null;this.deals=[];this.ufo=null;this.religion=null;this.ai=false;this.orders=[];this.offers=[];this.wars=[];this.allies=new Set();this.log=[];this.year=0;this.dead=0;this.hist={pop:[],gdp:[]};
+  this.states=[];this.res=null;this.deals=[];this.ufo=null;this.religions=[];this.ai=false;this.orders=[];this.offers=[];this.wars=[];this.allies=new Set();this.log=[];this.year=0;this.dead=0;this.hist={pop:[],gdp:[]};
   const free=this.land.flatMap((t,i)=>t===1?[i]:[]),pos=rng(seed+5),caps=[];
   for(let tries=0;caps.length<8&&tries<3000;tries++){const c=free[pos()*free.length|0];
    if(caps.every(o=>Math.abs(o%W-c%W)+Math.abs((o/W|0)-(c/W|0))>(tries<1500?9:4)))caps.push(c)}
@@ -198,7 +199,7 @@ class World{
   this.pop=this.alive().reduce((t,s)=>t+s.pop,0);this.gdp=this.alive().reduce((t,s)=>t+s.gdp,0);
  }
  fall(s,by){
-  s.alive=false;s.tiles.forEach(i=>this.own[i]=by?by.id:-1);if(by){if(this.religion)by.faith=((by.faith||0)*by.pop+(s.faith||0)*s.pop*.7)/(by.pop+s.pop*.7||1);by.tiles.push(...s.tiles);by.pop+=s.pop*.7}
+  s.alive=false;s.tiles.forEach(i=>this.own[i]=by?by.id:-1);if(by){if(this.religions[0])by.faiths=[0,1].map(k=>(fa(by,k)*by.pop+fa(s,k)*s.pop*.7)/(by.pop+s.pop*.7||1));by.tiles.push(...s.tiles);by.pop+=s.pop*.7}
   s.tiles=[];s.pop=0;s.gdp=0;this.wars=this.wars.filter(w=>w.a!==s.id&&w.b!==s.id);
   this.ev('state',by?`☠️ ${by.name} bekebelezte: ${s.name} megszűnt.`:`☠️ ${s.name} eltűnt a térképről.`)}
  record(){this.hist.pop.push(this.pop);this.hist.gdp.push(this.gdp)}
@@ -215,22 +216,28 @@ class World{
   if(type==='zone'){let n=0;for(const j of[i,...nb[i]])if(this.own[j]===s.id&&j!==s.cap){this.own[j]=-1;n++}extra=` (${n} mező)`}
   this.ev('crisis',`🛸 ${s.name}: ${text}${extra}.`)
  }
- /* Vallás: nem húz a világ véletlenszámaiból. Terjed a határokon, szövetségen és kereskedelmen át,
-    csapás és ufó felgyorsítja, a fejlett technológia visszaszorítja. */
+ /* Két vallás verseng. Nem húz a világ véletlenszámaiból. Terjednek a határokon, szövetségen és
+    kereskedelmen át, csapás és ufó felgyorsítja, a fejlett technológia visszaszorítja őket. */
+ found(k,seedMul,pool){
+  const r=rng(this.seed*seedMul+11);r();const s=pool[r()*pool.length|0],free=RELIGIONS.filter(n=>n!==this.religions[0]?.name),name=free[r()*free.length|0];
+  this.religions[k]={name,home:s.name,y:this.year};(s.faiths||(s.faiths=[0,0]))[k]=.3;
+  this.ev('state',`${CANDLE[k]} ${s.name} földjén új vallás született: ${name}.`)}
  faithStep(contact){
   if(this.year<=Math.max(20,relFrom+3))return;
   const a=this.alive();if(!a.length)return;
-  if(!this.religion){const r=rng(this.seed*31337+11);r();const s=a[r()*a.length|0];this.religion={name:RELIGIONS[r()*RELIGIONS.length|0],home:s.name,y:this.year};s.faith=.3;
-   this.ev('state',`🕯️ ${s.name} földjén új vallás született: ${this.religion.name}.`);return}
-  const next=a.map(s=>{const f=s.faith||0;let press=0;
-   for(const o of a)if(o!==s&&o.faith){const k=this.key(s.id,o.id);press+=o.faith*(Math.min(20,(contact.get(k)||[]).length)/20+(this.allies.has(k)?.5:0)+(this.deals.some(d=>this.year<d.until&&(d.from===s.id&&d.to===o.id||d.to===s.id&&d.from===o.id))?.5:0))}
-   const boost=1+3*(1-this.sunOf(s))+(this.ufo?1:0);
-   return Math.max(0,Math.min(.98,f+(.015*press+.025*f)*(1-f)*boost-.045*f*Math.max(0,s.tech-1.4)))});
-  a.forEach((s,i)=>{s.faith=next[i];
-   if(!s.holy&&s.faith>.5){s.holy=true;this.ev('state',`⛪ ${s.name} államvallássá tette: ${this.religion.name}.`)}
-   else if(s.holy&&s.faith<.35){s.holy=false;this.ev('state',`📚 ${s.name} elfordult a hittől, a tudomány erősebbnek bizonyult.`)}});
+  if(!this.religions[0]){this.found(0,31337,a);return}
+  const two=!!this.religions[1];
+  const next=a.map(s=>{const boost=1+3*(1-this.sunOf(s))+(this.ufo?1:0),f=[0,1].map(k=>fa(s,k));
+   const g=f.map((v,k)=>{if(!this.religions[k])return 0;let press=0;
+    for(const o of a)if(o!==s&&fa(o,k)){const key=this.key(s.id,o.id);press+=fa(o,k)*(Math.min(20,(contact.get(key)||[]).length)/20+(this.allies.has(key)?.5:0)+(this.deals.some(d=>this.year<d.until&&(d.from===s.id&&d.to===o.id||d.to===s.id&&d.from===o.id))?.5:0))}
+    return Math.max(0,Math.min(.98,v+(.015*press+.025*v)*(1-v-f[1-k])*boost-.045*v*Math.max(0,s.tech-1.4)))});
+   const sum=g[0]+g[1];return sum>.98?g.map(v=>v*.98/sum):g});
+  a.forEach((s,i)=>{s.faiths=next[i];const h=s.holy?s.holy-1:-1,top=next[i][1]>next[i][0]?1:0;
+   if(h<0&&next[i][top]>.5){s.holy=top+1;this.ev('state',`⛪ ${s.name} államvallássá tette: ${this.religions[top].name}.`)}
+   else if(h>=0&&next[i][h]<.35){s.holy=0;this.ev('state',`📚 ${s.name} elfordult ettől a hittől: ${this.religions[h].name}.`)}});
+  if(!two&&this.year>Math.max(35,rel2From+2,this.religions[0].y+10)){const free=a.filter(s=>fa(s,0)<.3);this.found(1,27644437,free.length?free:a)}
  }
- believers(){const a=this.alive(),p=a.reduce((t,s)=>t+s.pop,0);return p?a.reduce((t,s)=>t+s.pop*(s.faith||0),0)/p:0}
+ believers(k){const a=this.alive(),p=a.reduce((t,s)=>t+s.pop,0);return p?a.reduce((t,s)=>t+s.pop*fa(s,k),0)/p:0}
  contact(){
   const c=new Map();
   for(let i=0;i<N;i++){const a=this.own[i];if(a<0)continue;for(const j of nb[i]){const b=this.own[j];if(b>=0&&b!==a){const k=this.key(a,b);(c.get(k)||c.set(k,[]).get(k)).push([i,j])}}}
@@ -314,9 +321,9 @@ class World{
    const cap=s.tiles.reduce((t,i)=>t+(this.land[i]===2?60:180),0)*(1+.6*(s.tech-1))*(this.v2?1+.08*this.energy(s):1)*(.7+.3*sun)+200;
    s.pop=Math.max(0,s.pop+s.pop*.05*s.m.grow*(1-s.pop/cap));
    s.stab+=(.75*s.m.stab-s.stab)*.06-(1-sun)*.04+(r()-.5)*.07-Math.max(0,s.tiles.length-(EARTH?240:110))*.00025;
-   if(s.faith)s.stab+=.006*s.faith;
+   if(s.faiths)s.stab+=.006*(fa(s,0)+fa(s,1))-.03*Math.min(fa(s,0),fa(s,1));
    s.stab=Math.min(1,Math.max(.05,s.stab));
-   s.tech+=.004*s.m.sci*(.5+r())*(storm?0:1)*(s.budget?.4+1.8*s.budget[0]:1)*(1-.15*(s.faith||0));
+   s.tech+=.004*s.m.sci*(.5+r())*(storm?0:1)*(s.budget?.4+1.8*s.budget[0]:1)*(1-.15*(fa(s,0)+fa(s,1)));
    for(let n=Math.ceil(s.pop/(EARTH?700:1500)),tries=0;n>0&&tries<(EARTH?30:14);tries++){
     const i=this.pick(s.tiles),j=this.pick(nb[i]);
     if(this.own[j]<0&&this.land[j]&&r()<(this.land[j]===2?.25:.7)){this.own[j]=s.id;s.tiles.push(j);n--}
@@ -331,7 +338,7 @@ class World{
     const far=(a,b)=>Math.hypot(a%W-b%W,(a/W|0)-(b/W|0)),seedT=s.tiles.reduce((a,b)=>far(b,s.cap)>far(a,s.cap)?b:a);
     const part=s.tiles.filter(i=>far(i,seedT)<far(i,s.cap)*.9);
     if(part.length>5&&part.length<s.tiles.length){
-     const sh=part.length/s.tiles.length,n=this.newState(seedT,s.pop*sh,s.m);s.pop*=1-sh;n.tech=s.tech;n.stab=.7;n.faith=s.faith;n.holy=s.holy;
+     const sh=part.length/s.tiles.length,n=this.newState(seedT,s.pop*sh,s.m);s.pop*=1-sh;n.tech=s.tech;n.stab=.7;n.faiths=s.faiths&&[...s.faiths];n.holy=s.holy;
      part.forEach(i=>this.own[i]=n.id);n.tiles=part;s.tiles=s.tiles.filter(i=>this.own[i]===s.id);s.stab+=.1;
      this.ev('state',`🚩 ${n.name} elszakadt tőle: ${s.name}.`);
      if(!this.ai&&r()<.5*s.m.agr){this.wars.push({a:s.id,b:n.id,since:this.year,dead:0});this.ev('war',`⚔️ Polgárháború: ${s.name} – ${n.name}.`)}
@@ -379,7 +386,7 @@ class World{
 
 let worlds,cur=0,playing=true,seed=2026,acc=0,last=0;
 let kind='earth';
-function build(s,years=0,orders=[],from=0,map='earth',ufo=0,rel=0){seed=s;chaos=from;ufoFrom=ufo;relFrom=rel;kind=map;setMap(map);worlds=MODELS.map((m,i)=>new World(m,seed,i));
+function build(s,years=0,orders=[],from=0,map='earth',ufo=0,rel=0,rel2=0){seed=s;chaos=from;ufoFrom=ufo;relFrom=rel;rel2From=rel2;kind=map;setMap(map);worlds=MODELS.map((m,i)=>new World(m,seed,i));
  const replay=()=>worlds.forEach((w,i)=>(orders[i]||[]).filter(o=>o.y===w.year).forEach(o=>w.apply(o)));
  for(let y=0;y<years;y++){replay();worlds.forEach(w=>w.step())}replay();$('seed').value=seed;render()}
 function advance(){worlds.forEach(w=>w.step())}
@@ -390,7 +397,7 @@ let sample=null,ctl=null,busy=false,pending=0;
 function prompt(w,m){
  w.pruneOffers();w.pruneCalls();
  const contact=w.contact(),list=w.alive().map(s=>({id:s.id,nev:s.name,iranyitod:s.m===m,nepesseg:Math.round(s.pop),gdp:Math.round(s.gdp),technologia:+s.tech.toFixed(2),stabilitas:+Math.max(0,s.stab).toFixed(2),terulet:s.tiles.length,katonai_ero:Math.round(w.power(s)),
-  cel:w.goal(s)[0],hivok_szazalek:w.religion?Math.round((s.faith||0)*100):undefined,helyezes_a_celban:w.rank(s),koltsegvetes:s.budget?s.budget.map(v=>Math.round(v*100)):[33,33,34],energiaforras:w.energy(s),szovetsegek_szama:w.allyCount(s.id),napelem_termeles_szazalek:Math.round(w.sunOf(s)*100),
+  cel:w.goal(s)[0],hivok_szazalek:w.religions[0]?Object.fromEntries(w.religions.map((x,k)=>[x.name,Math.round(fa(s,k)*100)])):undefined,helyezes_a_celban:w.rank(s),koltsegvetes:s.budget?s.budget.map(v=>Math.round(v*100)):[33,33,34],energiaforras:w.energy(s),szovetsegek_szama:w.allyCount(s.id),napelem_termeles_szazalek:Math.round(w.sunOf(s)*100),
   vedelmi_hivasok:s.m===m?w.calls.filter(c=>c.ally===s.id).map(c=>({megtamadott_szovetseges:c.victim,tamado:c.foe})):undefined,
   beerkezett_ajanlatok:s.m===m?w.offers.filter(o=>o.to===s.id).map(o=>({from:o.from,tipus:o.type,uzenet:o.why})):undefined,
   kapcsolatok:w.alive().filter(o=>o!==s).map(o=>{const k=w.key(s.id,o.id),war=w.war(s.id,o.id);return{id:o.id,szomszed:contact.has(k),hatarhossz:(contact.get(k)||[]).length,viszony:war?`háború ${w.year-war.since} éve`:w.allies.has(k)?'szövetség':'semleges'}}).filter(x=>x.szomszed||x.viszony!=='semleges')}));
@@ -404,7 +411,7 @@ A háború népességet és GDP-t emészt fel, de területet és energiaforrást
 Költségvetés: MINDEN irányított államodhoz add meg a "budgets" listában, hogyan osztja el 100 pontját: research (gyorsabb technológia), economy (nagyobb GDP), army (nagyobb katonai erő). A 33-33-34 semleges.
 Technológiakereskedelem: "sell" lépéssel a nálad kevésbé fejlett, veled nem hadban álló államnak (nem kell szomszéd) eladásra kínálhatod a technológiádat: te 10 évre +8% GDP-t kapsz, a vevő technológiát, de -4% GDP-t fizet. A vevő "buy" lépéssel fogadja el (a "beerkezett_ajanlatok" között "sell" típusként látod). Eladásból és vételből külön legfeljebb 2 lépés.
 Néha ufók látogatják a bolygót, kiszámíthatatlan hatással.
-Vallás: ${w.religion?w.religion.name+' – határon, szövetségen és kereskedelmen át terjed; a hívők stabilabbak, de lassabban kutatnak.':'még nincs.'}
+Vallások: ${w.religions[0]?w.religions.map(x=>x.name).join(' és ')+' – határon, szövetségen és kereskedelmen át terjednek; a hívők stabilabbak, de lassabban kutatnak, a két hitre szakadt állam instabil.':'még nincsenek.'}
 Csak JSON-t válaszolj, más szöveg nélkül: {"budgets":[{"id":0,"research":40,"economy":30,"army":30}],"acts":[{"from":0,"action":"war","to":1,"why":"rövid magyar indoklás, legfeljebb 12 szó"}]}
 Természeti csapások (áramszünet, napkitörés, mágneses vihar, porvihar, vulkán) visszavethetik a napelem-termelést, ezzel a GDP-t és a népességet. Most aktív: ${w.dis.map(x=>x.d.name).join(', ')||'nincs'}.
 Év: ${w.year}
@@ -449,7 +456,7 @@ function drawMap(w){
  for(const[x,y]of fronts){const d=Math.max(2.5,t*.3);g.moveTo(x-d,y-d);g.lineTo(x+d,y+d);g.moveTo(x+d,y-d);g.lineTo(x-d,y+d)}g.stroke();
  g.textAlign='center';g.lineJoin='round';
  if(w.ufo){g.font=`${Math.max(18,t*3)}px system-ui`;g.fillStyle='#fff';g.fillText('🛸',(w.ufo.i%W+.5)*t,(w.ufo.i/W|0)*t)}
- if(w.religion)for(const x of w.alive())if((x.faith||0)>.1){g.globalAlpha=.35+.65*x.faith;g.font=`${Math.max(10,t*1.6)}px system-ui`;g.fillStyle='#fff';g.fillText('🕯️',(x.cap%W+.5)*t+t*1.8,((x.cap/W|0)+.5)*t);g.globalAlpha=1}
+ for(const x of w.alive()){const k=fa(x,1)>fa(x,0)?1:0,v=fa(x,k);if(v>.1){g.globalAlpha=.35+.65*v;g.font=`${Math.max(10,t*1.6)}px system-ui`;g.fillStyle='#fff';g.fillText(CANDLE[k],(x.cap%W+.5)*t+t*1.8,((x.cap/W|0)+.5)*t);g.globalAlpha=1}}
  w.dis.forEach((x,n)=>{const local=x.d.r||x.d.band,px=local?(x.c%W+.5)*t:cw-(n+1)*t*2,py=local?((x.c/W|0)+.5)*t:t*1.6;g.font=`${Math.max(16,t*1.7)}px system-ui`;g.fillStyle='#fff';g.fillText(x.d.icon,Math.max(t,Math.min(cw-t,px)),Math.max(t*1.6,py))});
  if(w.v2)for(const i of w.res){const x=(i%W+.5)*t,y=((i/W|0)+.5)*t;g.font=`${Math.max(11,t*.9)}px system-ui`;g.lineWidth=3;g.strokeStyle='#000';g.strokeText('⚡',x,y+4);g.fillStyle='#ffd83d';g.fillText('⚡',x,y+4)}
  for(const s of w.alive()){const x=(s.cap%W+.5)*t,y=((s.cap/W|0)+.5)*t;g.font=`${Math.max(11,t)}px system-ui`;g.lineWidth=3;g.strokeStyle='#000';g.strokeText('★',x,y+4);g.fillStyle='#fff';g.fillText('★',x,y+4);
@@ -472,11 +479,11 @@ function render(){
  $('play').textContent=playing?'⏸ Szünet':'▶ Indítás';
  $('council').disabled=!sample||busy||pending>0;$('cancel').hidden=!busy;['play','step','reset','prev'].forEach(id=>$(id).disabled=busy);
  $('council').textContent=`🏛️ Tanácsülés: ${w.m.name}-világ (+10 év)`;$('desc').textContent=w.m.desc;
- $('tiles').innerHTML=[['Év',w.year],['Élő ágensek',fmt(w.pop)],['Világ GDP (kredit/év)',fmt(w.gdp)],['Államok',alive.length],['Aktív háborúk',w.wars.length],['Hívők aránya',w.religion?Math.round(w.believers()*100)+'%':'–'],['Napelem-termelés',Math.round(w.worldSun()*100)+'%'],['Aktív csapások',w.dis.map(x=>x.d.icon).join(' ')||'–'],['Leállított ágensek összesen',fmt(w.dead)]].map(([l,v])=>`<div class="tile"><span>${l}</span><b>${v}</b></div>`).join('');
+ $('tiles').innerHTML=[['Év',w.year],['Élő ágensek',fmt(w.pop)],['Világ GDP (kredit/év)',fmt(w.gdp)],['Államok',alive.length],['Aktív háborúk',w.wars.length],...[0,1].map(k=>[w.religions[k]?`${CANDLE[k]} ${w.religions[k].name}`:`${CANDLE[k]} Vallás`,w.religions[k]?Math.round(w.believers(k)*100)+'%':'–']),['Napelem-termelés',Math.round(w.worldSun()*100)+'%'],['Aktív csapások',w.dis.map(x=>x.d.icon).join(' ')||'–'],['Leállított ágensek összesen',fmt(w.dead)]].map(([l,v])=>`<div class="tile"><span>${l}</span><b>${v}</b></div>`).join('');
  drawMap(w);
  const f=$('filter').value;
  $('log').innerHTML=w.log.filter(e=>!f||e.type===f).slice(0,150).map(e=>`<div><i>${e.y}. év</i>${e.text}</div>`).join('')||'<p>Még nincs ilyen esemény.</p>';
- $('states').innerHTML='<tr><th>Állam</th><th>Modell</th><th>Népesség</th><th>GDP</th><th>GDP/fő</th><th>Terület</th><th>Technológia</th><th>Stabilitás</th><th>Cél (helyezés)</th><th>⚡</th><th>Napelem</th><th>Költségvetés K/G/H</th><th>Hit</th></tr>'+alive.map(s=>`<tr><td>${dot(color(s))}${s.name}</td><td>${s.m.name}</td><td>${fmt(s.pop)}</td><td>${fmt(s.gdp)}</td><td>${(s.gdp/s.pop).toFixed(1)}</td><td>${s.tiles.length}</td><td>${s.tech.toFixed(2)}</td><td>${Math.round(Math.max(0,s.stab)*100)}%</td><td>${w.goal(s)[0]} (${w.rank(s)}.)</td><td>${w.energy(s)}</td><td>${Math.round(w.sunOf(s)*100)}%</td><td>${s.budget?s.budget.map(v=>Math.round(v*100)).join('/'):'–'}</td><td>${w.religion?(s.holy?'⛪ ':'')+Math.round((s.faith||0)*100)+'%':'–'}</td></tr>`).join('');
+ $('states').innerHTML='<tr><th>Állam</th><th>Modell</th><th>Népesség</th><th>GDP</th><th>GDP/fő</th><th>Terület</th><th>Technológia</th><th>Stabilitás</th><th>Cél (helyezés)</th><th>⚡</th><th>Napelem</th><th>Költségvetés K/G/H</th><th>Hit</th></tr>'+alive.map(s=>`<tr><td>${dot(color(s))}${s.name}</td><td>${s.m.name}</td><td>${fmt(s.pop)}</td><td>${fmt(s.gdp)}</td><td>${(s.gdp/s.pop).toFixed(1)}</td><td>${s.tiles.length}</td><td>${s.tech.toFixed(2)}</td><td>${Math.round(Math.max(0,s.stab)*100)}%</td><td>${w.goal(s)[0]} (${w.rank(s)}.)</td><td>${w.energy(s)}</td><td>${Math.round(w.sunOf(s)*100)}%</td><td>${s.budget?s.budget.map(v=>Math.round(v*100)).join('/'):'–'}</td><td>${w.religions[0]?(s.holy?'⛪ ':'')+w.religions.map((x,k)=>CANDLE[k]+Math.round(fa(s,k)*100)+'%').join(' '):'–'}</td></tr>`).join('');
  $('wars').innerHTML=w.wars.map(x=>{const a=w.states[x.a],b=w.states[x.b];return`<div>⚔️ ${dot(color(a))}${a.name} – ${dot(color(b))}${b.name} · ${w.year-x.since} éve · veszteség: ${fmt(x.dead)}</div>`}).join('')||'<p>Most béke van.</p>';
  w.pruneOffers();
  $('offers').innerHTML=w.offers.map(o=>{const a=w.states[o.from],b=w.states[o.to];return`<div>${o.type==='ally'?'✉️ Szövetség':o.type==='sell'?'🏷️ Technológia eladó':'✋ Béke'}: ${dot(color(a))}${a.name} → ${dot(color(b))}${b.name} · ${o.y}. év óta${o.why?` · „${esc(o.why)}”`:''}</div>`}).join('')+(w.pruneCalls(),w.calls.map(c=>`<div>🛡️ Védelmi hívás: ${w.states[c.victim].name} → ${w.states[c.ally].name} (támadó: ${w.states[c.foe].name})</div>`).join(''))||'<p>Nincs válaszra váró ajánlat.</p>';
@@ -503,12 +510,12 @@ function report(){
  const w=worlds[cur],plain=t=>new DOMParser().parseFromString(t,'text/html').body.textContent,n=id=>w.states[id].name;
  return[`AI Világok – ${w.m.name}-világ, ${w.year}. év, mag: ${seed}, tanácsülések: ${w.orders.filter(o=>!o.rulesOnly).length}`,
  'Világok (népesség | GDP | államok | háborúk | veszteség):',...worlds.map(v=>`- ${v.m.name}: ${fmt(v.pop)} | ${fmt(v.gdp)} | ${v.alive().length} | ${v.wars.length} | ${fmt(v.dead)}${v.ai?' (Claude dönt)':''}`),
- 'Államok:',...w.alive().map(s=>`- ${s.name} (${s.m.name}): népesség ${fmt(s.pop)}, GDP ${fmt(s.gdp)}, terület ${s.tiles.length}${w.religion?', hit '+Math.round((s.faith||0)*100)+'%':''}, cél: ${w.goal(s)[0]} (${w.rank(s)}.), energia ${w.energy(s)}, szövetség ${w.allyCount(s.id)}${s.budget?', költségvetés '+s.budget.map(v=>Math.round(v*100)).join('/'):''}`),
+ 'Államok:',...w.alive().map(s=>`- ${s.name} (${s.m.name}): népesség ${fmt(s.pop)}, GDP ${fmt(s.gdp)}, terület ${s.tiles.length}${w.religions[0]?', hit '+w.religions.map((x,k)=>Math.round(fa(s,k)*100)+'%').join('/'):''}, cél: ${w.goal(s)[0]} (${w.rank(s)}.), energia ${w.energy(s)}, szövetség ${w.allyCount(s.id)}${s.budget?', költségvetés '+s.budget.map(v=>Math.round(v*100)).join('/'):''}`),
  `Napelem-termelés: ${Math.round(w.worldSun()*100)}%, aktív csapások: ${w.dis.map(x=>x.d.name).join(', ')||'nincs'}`,
- w.religion?`Vallás: ${w.religion.name} (${w.religion.home}, ${w.religion.y}. év), hívők: ${Math.round(w.believers()*100)}%`:'Vallás: még nincs',
+ w.religions[0]?'Vallások: '+w.religions.map((x,k)=>`${x.name} (${x.home}, ${x.y}. év), hívők: ${Math.round(w.believers(k)*100)}%`).join('; '):'Vallás: még nincs',
  'Háborúk:',...w.wars.map(x=>`- ${n(x.a)} – ${n(x.b)}, ${w.year-x.since} éve`),
  'Függő ajánlatok:',...w.offers.map(o=>`- ${o.type}: ${n(o.from)} → ${n(o.to)}`),
- 'Napló (legfrissebb elöl):',...w.log.filter(e=>w.ai?e.type==='war'||/^(🏛️|💰|🏷️|🛸|🚫|⌛|🕯️|⛪|📚)/u.test(e.text):true).slice(0,80).map(e=>`${e.y}. ${plain(e.text)}`)].join('\n')}
+ 'Napló (legfrissebb elöl):',...w.log.filter(e=>w.ai?e.type==='war'||/^(🏛️|💰|🏷️|🛸|🚫|⌛|🕯️|🔔|⛪|📚)/u.test(e.text):true).slice(0,80).map(e=>`${e.y}. ${plain(e.text)}`)].join('\n')}
 $('copy').onclick=async()=>{const t=report(),box=$('report');
  try{await navigator.clipboard.writeText(t);box.hidden=true;$('status').textContent='Kimásolva. Illeszd be a csevegésbe.'}
  catch(e){box.hidden=false;box.value=t;box.select();$('status').textContent='Jelöld ki és másold ki a lenti szöveget.'}};
@@ -523,12 +530,12 @@ function loop(t){
  if(t-saved>3000){saved=t;save()}
  requestAnimationFrame(loop)}
 let saved=0;
-const state=()=>({seed,map:kind,rel:relFrom,ufo:ufoFrom,chaos,cur,playing,speed:$('speed').value,year:worlds[0].year+pending,orders:worlds.map(w=>w.orders)});
+const state=()=>({seed,map:kind,rel2:rel2From,rel:relFrom,ufo:ufoFrom,chaos,cur,playing,speed:$('speed').value,year:worlds[0].year+pending,orders:worlds.map(w=>w.orders)});
 function save(){try{localStorage.setItem('ai-vilagok',JSON.stringify(state()))}catch(e){}}
 function start(d){if(!d||d.seed==null){try{d=JSON.parse(localStorage.getItem('ai-vilagok'))}catch(e){d=null}}d=d||{};cur=d.cur||0;if(d.playing===false)playing=false;if(d.speed)$('speed').value=d.speed;if(d.seed!=null&&!d.map){try{localStorage.setItem('ai-vilagok-regi',JSON.stringify(d));$('status').textContent='Új világtérkép! A korábbi világod megmaradt: „Régi világom” gomb.'}catch(e){}d={}}
  let prev=null;try{prev=JSON.parse(localStorage.getItem('ai-vilagok-regi'))}catch(e){}
- $('prev').hidden=!prev;$('prev').onclick=()=>{build(prev.seed,prev.year||0,prev.orders,prev.chaos??prev.year??0,'old',prev.year||0,prev.year||0);playing=false;pending=0;render();save()};
- build(d.seed??2026,d.year||0,d.orders,d.chaos||0,d.map||'earth',d.ufo??(d.seed!=null?d.year||0:0),d.rel??(d.seed!=null?d.year||0:0));requestAnimationFrame(loop)}
+ $('prev').hidden=!prev;$('prev').onclick=()=>{build(prev.seed,prev.year||0,prev.orders,prev.chaos??prev.year??0,'old',prev.year||0,prev.year||0,prev.year||0);playing=false;pending=0;render();save()};
+ build(d.seed??2026,d.year||0,d.orders,d.chaos||0,d.map||'earth',d.ufo??(d.seed!=null?d.year||0:0),d.rel??(d.seed!=null?d.year||0:0),d.rel2??(d.seed!=null?d.year||0:0));requestAnimationFrame(loop)}
 window.claude?.hot?.snapshot(state);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 </script>
