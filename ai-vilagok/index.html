@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Világok</title>
-<meta name="claude:search" content="Világszimulátor, ahol emberek helyett kitalált AI-ágensek élnek. Öt világ térképpel, változó államhatárokkal, háborúkkal, népességgel, GDP-vel és eseménynaplóval. Civilizációs stratégiai játékra emlékeztető, magától futó, magyar nyelvű szimuláció.">
+<meta name="claude:search" content="Világszimulátor, ahol emberek helyett kitalált AI-ágensek élnek. Öt világ térképpel, változó államhatárokkal, háborúkkal, népességgel, GDP-vel és eseménynaplóval. Civilizációs stratégiai játékra emlékeztető magyar nyelvű szimuláció, amelyben kérésre Claude dönt a hadüzenetekről, szövetségekről és békékről.">
 <style>
 :root{color-scheme:dark;--bg:#111110;--surface:#1a1a19;--line:#33332f;--text:#efefef;--muted:#a3a39c;
 --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b}
@@ -14,6 +14,7 @@ main{max-width:1280px;margin:0 auto;padding:16px}
 h1{font-size:22px;margin:0 0 2px}h2{font-size:13px;margin:0 0 8px;color:var(--muted);font-weight:600}
 p{margin:0;color:var(--muted)}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+button:disabled{opacity:.45;cursor:default}
 button,select,input{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
 input{width:92px;cursor:text}
 button[aria-pressed=true]{border-color:var(--text);background:#2c2c29}
@@ -28,6 +29,7 @@ canvas{display:block;width:100%}
 #tip{position:fixed;pointer-events:none;background:#000e;border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;display:none;z-index:9;white-space:pre}
 #log{height:430px;overflow:auto}
 #log div{padding:4px 0;border-bottom:1px solid var(--line);font-size:13px}
+#log em{color:var(--muted)}
 #log i{font-style:normal;color:var(--muted);margin-right:6px;font-variant-numeric:tabular-nums}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
@@ -39,7 +41,7 @@ th{color:var(--muted);font-weight:600;font-size:12px}th:first-child,td:first-chi
 <body>
 <main>
 <h1>AI Világok</h1>
-<p>Öt bolygó, ahol emberek helyett AI-ágensek élnek. A viselkedésprofilok kitaláltak és játékosak: nem a valódi modellek döntenek, és nem mérik a képességeiket.</p>
+<p>Öt bolygó, ahol emberek helyett AI-ágensek élnek. A gazdasági jellemzők (szaporodás, kutatás, stabilitás) kitaláltak és játékosak, nem mérik a modellek képességeit.</p>
 <div class="bar" id="worlds"></div>
 <div class="bar">
   <button id="play"></button>
@@ -48,6 +50,12 @@ th{color:var(--muted);font-weight:600;font-size:12px}th:first-child,td:first-chi
   <label>Mag <input id="seed" type="number"></label>
   <button id="reset">Új világok</button>
 </div>
+<div class="card">
+  <h2>Valódi döntéshozatal</h2>
+  <p>A gombra Claude dönt a kiválasztott világ államai nevében hadüzenetről, szövetségről és békéről, majd eltelik 10 év. Az első tanácsülés után abban a világban már csak Claude indít háborút, köt szövetséget vagy békét. A hívások a te Claude-használati keretedből mennek.</p>
+  <div class="bar"><button id="council" disabled>🏛️ Tanácsülés</button><button id="cancel" hidden>Mégse</button><span id="status" role="status"></span></div>
+</div>
+<div class="bar"></div>
 <p id="desc"></p>
 <div class="bar"></div>
 <div class="tiles" id="tiles"></div>
@@ -105,7 +113,7 @@ function terrain(seed){
 class World{
  constructor(model,seed,idx){
   this.m=model;this.r=rng(seed*31+idx*977+7);this.land=terrain(seed);this.own=new Int16Array(N).fill(-1);
-  this.states=[];this.wars=[];this.allies=new Set();this.log=[];this.year=0;this.dead=0;this.hist={pop:[],gdp:[]};
+  this.states=[];this.ai=false;this.orders=[];this.wars=[];this.allies=new Set();this.log=[];this.year=0;this.dead=0;this.hist={pop:[],gdp:[]};
   const free=this.land.flatMap((t,i)=>t===1?[i]:[]),pos=rng(seed+5),caps=[];
   for(let tries=0;caps.length<8&&tries<3000;tries++){const c=free[pos()*free.length|0];
    if(caps.every(o=>Math.abs(o%W-c%W)+Math.abs((o/W|0)-(c/W|0))>(tries<1500?9:4)))caps.push(c)}
@@ -140,10 +148,37 @@ class World{
   s.tiles=[];s.pop=0;s.gdp=0;this.wars=this.wars.filter(w=>w.a!==s.id&&w.b!==s.id);
   this.ev('state',by?`☠️ ${by.name} bekebelezte: ${s.name} megszűnt.`:`☠️ ${s.name} eltűnt a térképről.`)}
  record(){this.hist.pop.push(this.pop);this.hist.gdp.push(this.gdp)}
+ contact(){
+  const c=new Map();
+  for(let i=0;i<N;i++){const a=this.own[i];if(a<0)continue;for(const j of nb[i]){const b=this.own[j];if(b>=0&&b!==a){const k=this.key(a,b);(c.get(k)||c.set(k,[]).get(k)).push([i,j])}}}
+  return c}
+ /* A tanácsülés döntései. Nem húz véletlenszámot, így mentésből pontosan visszajátszható.
+    Hadüzenet és szakítás egyoldalú; szövetséghez és békéhez mindkét fél kell. */
+ apply(order){
+  this.ai=true;this.orders.push(order);
+  order.notes.forEach(t=>this.ev('state',t));
+  const contact=this.contact(),acts=[],count={};
+  for(const d of order.acts){const a=this.states[d.from],b=this.states[d.to];
+   if(!a||!b||a===b||!a.alive||!b.alive||(count[d.from]=(count[d.from]||0)+1)>2)continue;acts.push({a,b,type:d.action,why:d.why})}
+  const mutual=x=>acts.some(y=>y.a===x.b&&y.b===x.a&&y.type===x.type),done=new Set();
+  const why=x=>x.why?` <em>„${esc(x.why)}” (${x.a.m.name})</em>`:'';
+  for(const type of['break','peace','ally','war'])for(const x of acts.filter(v=>v.type===type)){
+   const{a,b}=x,k=this.key(a.id,b.id),w=this.war(a.id,b.id),tag=type+k;if(done.has(tag))continue;
+   if(type==='break'&&this.allies.has(k)){this.allies.delete(k);this.ev('war',`💔 ${a.name} felmondta a szövetséget: ${b.name}.${why(x)}`)}
+   else if(type==='peace'&&w){
+    if(mutual(x)){this.wars.splice(this.wars.indexOf(w),1);this.ev('war',`🕊️ Béke: ${a.name} – ${b.name}, veszteség ${fmt(w.dead)} ágens.${why(x)}`)}
+    else this.ev('war',`✋ ${a.name} békét ajánlott, de nem talált viszonzásra: ${b.name}.${why(x)}`)}
+   else if(type==='ally'&&!w&&!this.allies.has(k)){
+    if(mutual(x)){this.allies.add(k);this.ev('war',`🤝 Szövetség: ${a.name} és ${b.name}.${why(x)}`)}
+    else this.ev('war',`✉️ ${a.name} szövetséget ajánlott, válasz nélkül: ${b.name}.${why(x)}`)}
+   else if(type==='war'&&!w&&!this.allies.has(k)&&contact.has(k)){this.wars.push({a:a.id,b:b.id,since:this.year,dead:0});this.ev('war',`⚔️ Hadüzenet: ${a.name} → ${b.name}.${why(x)}`)}
+   else continue;
+   done.add(tag)}
+  this.tally();
+ }
  step(){
   this.year++;const r=this.r;
-  const contact=new Map();
-  for(let i=0;i<N;i++){const a=this.own[i];if(a<0)continue;for(const j of nb[i]){const b=this.own[j];if(b>=0&&b!==a){const k=this.key(a,b);(contact.get(k)||contact.set(k,[]).get(k)).push([i,j])}}}
+  const contact=this.contact();
   for(const s of this.alive()){
    const cap=s.tiles.reduce((t,i)=>t+(this.land[i]===2?60:180),0)*(1+.6*(s.tech-1))+200;
    s.pop=Math.max(0,s.pop+s.pop*.05*s.m.grow*(1-s.pop/cap));
@@ -167,12 +202,12 @@ class World{
      const sh=part.length/s.tiles.length,n=this.newState(seedT,s.pop*sh,s.m);s.pop*=1-sh;n.tech=s.tech;n.stab=.7;
      part.forEach(i=>this.own[i]=n.id);n.tiles=part;s.tiles=s.tiles.filter(i=>this.own[i]===s.id);s.stab+=.1;
      this.ev('state',`🚩 ${n.name} elszakadt tőle: ${s.name}.`);
-     if(r()<.5*s.m.agr){this.wars.push({a:s.id,b:n.id,since:this.year,dead:0});this.ev('war',`⚔️ Polgárháború: ${s.name} – ${n.name}.`)}
+     if(!this.ai&&r()<.5*s.m.agr){this.wars.push({a:s.id,b:n.id,since:this.year,dead:0});this.ev('war',`⚔️ Polgárháború: ${s.name} – ${n.name}.`)}
     }
    }
   }
-  /* diplomácia */
-  for(const[k,edge]of contact){
+  /* szabályalapú diplomácia, amíg nincs tanácsülés */
+  for(const[k,edge]of this.ai?[]:contact){
    const[a,b]=k.split(':').map(x=>this.states[x]);if(!a.alive||!b.alive||this.war(a.id,b.id))continue;
    const agr=(a.m.agr+b.m.agr)/2,coop=(a.m.coop+b.m.coop)/2;
    if(this.allies.has(k)){if(r()<.008*agr){this.allies.delete(k);this.ev('war',`💔 Felbomlott a szövetség: ${a.name} és ${b.name}.`)}}
@@ -196,7 +231,7 @@ class World{
    const age=this.year-w.since,coop=(a.m.coop+b.m.coop)/2,weak=pa<pb?a:b,strong=weak===a?b:a;
    const held=this.own.reduce((n,o)=>n+(o===weak.id),0);
    if(held<5&&edge.length){this.tally();if(weak.alive)this.fall(weak,strong)}
-   else if((age>2&&(r()<.035*coop*age/3))||!edge.length&&age>3){
+   else if((!this.ai&&age>2&&(r()<.035*coop*age/3))||!edge.length&&age>3){
     this.wars.splice(this.wars.indexOf(w),1);this.ev('war',`🕊️ Béke ${age} év után: ${a.name} – ${b.name}, veszteség ${fmt(w.dead)} ágens.`)}
   }
   /* új nép a lakatlan földeken */
@@ -208,8 +243,42 @@ class World{
 }
 
 let worlds,cur=0,playing=true,seed=2026,acc=0,last=0;
-function build(s,years=0){seed=s;worlds=MODELS.map((m,i)=>new World(m,seed,i));for(let y=0;y<years;y++)worlds.forEach(w=>w.step());$('seed').value=seed;render()}
+function build(s,years=0,orders=[]){seed=s;worlds=MODELS.map((m,i)=>new World(m,seed,i));
+ const replay=()=>worlds.forEach((w,i)=>(orders[i]||[]).filter(o=>o.y===w.year).forEach(o=>w.apply(o)));
+ for(let y=0;y<years;y++){replay();worlds.forEach(w=>w.step())}replay();$('seed').value=seed;render()}
 function advance(){worlds.forEach(w=>w.step())}
+
+const AI={fable:['claude-fable-5-2','complex'],opus:['claude-opus-5-6','complex'],sonnet:['claude-sonnet-5-6','default'],haiku:['claude-haiku-5-5','default']};
+const ERR={not_granted:'Nem engedélyezted, hogy az oldal Claude-ot hívjon.',sampling_disabled:'Ebben a fiókban a Claude-hívás nem elérhető.',rate_limited:'Túl sok hívás vagy elfogyott a használati keret. Próbáld később.',session_expired:'Lejárt a munkamenet, jelentkezz be újra.',refused:'Claude nem válaszolt erre a kérésre.',cancelled:'Megszakítva.'};
+let sample=null,ctl=null,busy=false,pending=0;
+function prompt(w,m){
+ const contact=w.contact(),list=w.alive().map(s=>({id:s.id,nev:s.name,iranyitod:s.m===m,nepesseg:Math.round(s.pop),gdp:Math.round(s.gdp),technologia:+s.tech.toFixed(2),stabilitas:+Math.max(0,s.stab).toFixed(2),terulet:s.tiles.length,katonai_ero:Math.round(w.power(s)),
+  kapcsolatok:w.alive().filter(o=>o!==s).map(o=>{const k=w.key(s.id,o.id),war=w.war(s.id,o.id);return{id:o.id,szomszed:contact.has(k),hatarhossz:(contact.get(k)||[]).length,viszony:war?`háború ${w.year-war.since} éve`:w.allies.has(k)?'szövetség':'semleges'}}).filter(x=>x.szomszed||x.viszony!=='semleges')}));
+ return `Egy kitalált stratégiai játék, amelyben AI-ágensek államai élnek. Te az "iranyitod": true jelű államok kormányai vagy. Mindegyik nevében dönts a saját érdeke és belátásod szerint a következő 10 évre. Nem kötelező lépni.
+Lehetséges lépések: "war" (hadüzenet, csak semleges szomszédnak), "peace" (béke ajánlása ellenségnek; csak akkor lép életbe, ha a másik fél is ajánlja), "ally" (szövetség ajánlása; csak kölcsönös ajánlattal jön létre), "break" (szövetség felmondása). Államonként legfeljebb 2 lépés.
+A háború népességet és GDP-t emészt fel, de területet hozhat. A szövetség növeli a GDP-t.
+Csak JSON-t válaszolj, más szöveg nélkül: {"acts":[{"from":0,"action":"war","to":1,"why":"rövid magyar indoklás, legfeljebb 12 szó"}]}
+Év: ${w.year}
+Államok: ${JSON.stringify(list)}`}
+async function council(){
+ if(busy||!sample)return;busy=true;playing=false;pending=0;ctl=new AbortController();
+ const w=worlds[cur],models=[...new Set(w.alive().map(s=>s.m))];
+ if(!w.contact().size&&!w.wars.length){busy=false;$('status').textContent='Még nincs két szomszédos állam, nincs miről dönteni. Futtasd tovább a szimulációt (kb. a 20. évtől).';return render()}
+ $('status').textContent=`${w.m.name}-világ: ${models.map(m=>m.name).join(', ')} gondolkodik… (ez eltarthat egy-két percig)`;render();
+ const res=await Promise.allSettled(models.map(async m=>{
+  const[model,modelTier]=AI[m.id],r=await sample(prompt(w,m),{model,modelTier,effort:'low',cache:false,signal:ctl.signal});
+  const t=r.text,data=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));
+  const acts=(Array.isArray(data.acts)?data.acts:[]).filter(d=>w.states[d.from]?.m===m&&['war','peace','ally','break'].includes(d.action)).map(d=>({from:d.from,to:d.to,action:d.action,why:String(d.why||'').slice(0,140)}));
+  return{m,acts,same:r.modelApplied===model}}));
+ busy=false;
+ if(ctl.signal.aborted){$('status').textContent='Megszakítva.';return render()}
+ const ok=res.filter(x=>x.status==='fulfilled').map(x=>x.value),failed=res.find(x=>x.status==='rejected')?.reason;
+ const msg=failed?ERR[failed.code]||'A döntés nem érkezett meg (hiba vagy értelmezhetetlen válasz).':'';
+ if(!ok.length){$('status').textContent=msg+' Semmi nem változott.';return render()}
+ const notes=ok.map(x=>`🏛️ Tanácsülés: ${x.m.name}-államok, ${x.acts.length} döntés. ${x.same?'A kért modell válaszolt.':'A kért modell nem volt elérhető vagy nem igazolható, tartalék Claude-modell válaszolhatott.'}`);
+ w.apply({y:w.year,acts:ok.flatMap(x=>x.acts),notes});
+ $('status').textContent=(failed?`Részben sikerült: ${msg} `:'Megvannak a döntések. ')+'Telik 10 év…';
+ pending=10;render()}
 
 const color=s=>`hsl(${s.hue} 55% ${s.light}%)`;
 function size(c,h){const w=c.clientWidth,d=devicePixelRatio||1;h=h||w*H/W;c.width=w*d;c.height=h*d;c.style.height=h+'px';const g=c.getContext('2d');g.scale(d,d);return[g,w,h]}
@@ -239,11 +308,14 @@ function drawChart(c){
  worlds.forEach((w,i)=>{g.strokeStyle=w.m.col;g.lineWidth=i===cur?3:1.5;g.beginPath();w.hist[k].forEach((v,j)=>j?g.lineTo(X(j),Y(v)):g.moveTo(X(j),Y(v)));g.stroke()});
  if(c.hover!=null){const j=Math.max(0,Math.min(n-1,Math.round((c.hover-L)/(cw-L-8)*(n-1))));g.strokeStyle='#888';g.lineWidth=1;g.beginPath();g.moveTo(X(j),8);g.lineTo(X(j),ch-20);g.stroke();return j}
 }
+const esc=t=>String(t).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const dot=c=>`<span class="dot" style="background:${c}"></span>`;
 function render(){
  const w=worlds[cur],alive=w.alive().sort((a,b)=>b.gdp-a.gdp);
  [...$('worlds').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===cur));
- $('play').textContent=playing?'⏸ Szünet':'▶ Indítás';$('desc').textContent=w.m.desc;
+ $('play').textContent=playing?'⏸ Szünet':'▶ Indítás';
+ $('council').disabled=!sample||busy||pending>0;$('cancel').hidden=!busy;['play','step','reset'].forEach(id=>$(id).disabled=busy);
+ $('council').textContent=`🏛️ Tanácsülés: ${w.m.name}-világ (+10 év)`;$('desc').textContent=w.m.desc;
  $('tiles').innerHTML=[['Év',w.year],['Élő ágensek',fmt(w.pop)],['Világ GDP (kredit/év)',fmt(w.gdp)],['Államok',alive.length],['Aktív háborúk',w.wars.length],['Leállított ágensek összesen',fmt(w.dead)]].map(([l,v])=>`<div class="tile"><span>${l}</span><b>${v}</b></div>`).join('');
  drawMap(w);
  const f=$('filter').value;
@@ -269,14 +341,21 @@ $('play').onclick=()=>{playing=!playing;render()};
 $('step').onclick=()=>{playing=false;advance();render()};
 $('reset').onclick=()=>{let s=parseInt($('seed').value,10);if(!Number.isFinite(s)||s===seed)s=Math.random()*1e5|0;build(s)};
 $('filter').onchange=render;
+$('council').onclick=council;$('cancel').onclick=()=>ctl?.abort();
+(async()=>{sample=await window.claude?.use?.('sample')??null;if(!sample)$('status').textContent='Ez a funkció csak a claude.ai-on megnyitott oldalon működik; itt a szabályalapú szimuláció fut.';render()})();
 addEventListener('resize',render);
 function loop(t){
  const dt=Math.min(.25,(t-last)/1000||0);last=t;
- if(playing){acc+=dt*$('speed').value;if(acc>=1){for(let n=Math.min(10,acc|0);n>0;n--)advance();acc%=1;render()}
+ if(pending>0){acc+=dt*4;if(acc>=1){advance();acc=0;if(!--pending)$('status').textContent='Eltelt 10 év. Jöhet a következő tanácsülés.';render();save()}}
+ else if(playing&&!busy){acc+=dt*$('speed').value;if(acc>=1){for(let n=Math.min(10,acc|0);n>0;n--)advance();acc%=1;render()}
   if(worlds[0].year>=1500){playing=false;render()}}
+ if(t-saved>3000){saved=t;save()}
  requestAnimationFrame(loop)}
-function start(d){d=d||{};cur=d.cur||0;if(d.playing===false)playing=false;if(d.speed)$('speed').value=d.speed;build(d.seed??2026,d.year||0);requestAnimationFrame(loop)}
-window.claude?.hot?.snapshot(()=>({seed,cur,playing,speed:$('speed').value,year:worlds[0].year}));
+let saved=0;
+const state=()=>({seed,cur,playing,speed:$('speed').value,year:worlds[0].year+pending,orders:worlds.map(w=>w.orders)});
+function save(){try{localStorage.setItem('ai-vilagok',JSON.stringify(state()))}catch(e){}}
+function start(d){if(!d||d.seed==null){try{d=JSON.parse(localStorage.getItem('ai-vilagok'))}catch(e){d=null}}d=d||{};cur=d.cur||0;if(d.playing===false)playing=false;if(d.speed)$('speed').value=d.speed;build(d.seed??2026,d.year||0,d.orders);requestAnimationFrame(loop)}
+window.claude?.hot?.snapshot(state);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 </script>
 </body>
